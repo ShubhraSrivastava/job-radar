@@ -122,20 +122,39 @@ fixtures and the dashboard runs on generated sample data until M6.
 | M1  | Core: zod schemas, skills dictionary, `extractSkills` and helpers | ✅ Done |
 | M2  | Adapters: Adzuna (India), Greenhouse, Lever                       | ✅ Done |
 | M3  | Lambdas (dispatcher, worker, publisher, api) + local runner       | ✅ Done |
-| M4  | Infra: SAM template, validated but not deployed                   | ⬜ Next |
-| M5  | Frontend on sample data                                           | ⬜      |
+| M4  | Infra: SAM template, validated but not deployed                   | ✅      |
+| M5  | Frontend on sample data                                           | ⬜ Next |
 | M6  | Deploy and connect to real data                                   | ⬜      |
 | M7  | Polish: CI, diagram, decisions, screenshots, runbook              | ⬜      |
 
 ## Cost
 
-<!-- M7: per-resource cost breakdown -->
+The target is near-$0/month, treated as a design constraint rather than an afterthought.
 
-_Detail pending (M7)._ The target is near-$0/month, treated as a design constraint
-rather than an afterthought: no VPC or NAT gateway, no API Gateway, no Athena, no
-always-on compute, DynamoDB on-demand with TTL (no PITR, no Streams, no GSIs),
-CloudWatch log retention of 7 days, reserved concurrency on worker Lambdas, and AWS
-Budgets alerts at $1 and $5.
+**What the stack deliberately does not contain**, because each of these bills whether or
+not anything uses it: a VPC, a NAT gateway, API Gateway, Athena, any always-on compute, a
+DynamoDB global secondary index, point-in-time recovery, DynamoDB Streams, an SNS topic, a
+custom domain, or a KMS customer-managed key.
+
+**What it does contain**, all of it per-request or free at this volume:
+
+| Resource              | Why it should cost nothing here                                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| DynamoDB (on-demand)  | Billed per request. Roughly 2–3k writes and ~200 reads a day, with TTL deleting expired items at no charge.             |
+| Lambda × 4            | About 10 invocations a day on a schedule, plus whatever the dashboard clicks. Reserved concurrency caps the worst case. |
+| SQS + DLQ             | Three messages a day.                                                                                                   |
+| S3                    | Three documents a day, a few hundred KB, versions expiring after 30 days.                                               |
+| CloudFront            | One reader. Serves the dashboard and keeps the bucket private.                                                          |
+| EventBridge Scheduler | Two schedules.                                                                                                          |
+| CloudWatch Logs       | Small JSON lines, 7-day retention.                                                                                      |
+| CloudWatch alarms × 3 | Three standard alarms.                                                                                                  |
+| SSM Parameter Store   | Standard parameters, which is why keys are here and not in Secrets Manager (that charges per secret per month).         |
+
+> **Not verified against current AWS pricing.** This container cannot reach the pricing
+> pages, so the reasoning above is about billing _shape_ — what has a standing charge and
+> what does not — rather than a quoted figure. Confirm free-tier limits and per-request
+> rates for `ap-south-1` before deploying, and set the AWS Budgets alerts at \$1 and \$5
+> first so a mistake is cheap.
 
 ## Decisions and trade-offs
 
@@ -208,9 +227,50 @@ _Full write-up pending (M7)._ The decisions worth recording so far:
 
 ## Runbook
 
-<!-- M7: what to do when a source breaks, the DLQ fills, or data goes stale -->
+Fuller version at M7. What exists now, because the stack needs it:
 
-_Pending (M7)._
+### Before the first deploy
+
+The SSM parameters are referenced by the template but never created by it — a SecureString
+cannot be created by CloudFormation without putting its value in the template, and that
+value would then sit in the repository and in every changeset.
+
+```bash
+aws ssm put-parameter --name /job-radar/adzuna/app-id --type SecureString --value "<id>"
+```
+
+```bash
+aws ssm put-parameter --name /job-radar/adzuna/app-key --type SecureString --value "<key>"
+```
+
+```bash
+aws ssm put-parameter --name /job-radar/api-secret --type SecureString --value "$(openssl rand -hex 32)"
+```
+
+### Validating the template without deploying
+
+```bash
+cd infra && sam validate --lint
+```
+
+### Deploying (M6, not yet done)
+
+`DashboardOrigin` must name the dashboard's real origin and cannot be `*`. It also cannot
+reference the distribution from inside the template without a cycle, so the first deploy
+uses a placeholder and the second uses the distribution's own domain from the outputs.
+
+### When something breaks
+
+- **The dashboard looks wrong.** Re-run the publisher. It only reads the table and writes
+  three files, so running it again is always safe and is the first thing to try.
+- **A source shows `stale`.** Its last run failed; `meta.json` carries the error. The data
+  on screen is the previous good run's.
+- **A source shows `ok` with `failedRequests` above zero.** The source ran, but an endpoint
+  behind it did not answer — most likely a company retired its Greenhouse board. Check
+  `config/sources.json` against the live board.
+- **A source shows `disabled`.** It is switched off in `config/sources.json`. Not a fault.
+- **The DLQ alarm fired.** A source failed three attempts. The message body is just a
+  source name, so the useful detail is in that worker's logs, filtered by `runId`.
 
 ## License
 

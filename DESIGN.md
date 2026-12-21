@@ -226,6 +226,52 @@ and how an adapter change is checked against the JSON it ends up producing.
 - Filters in URL search params; profile skills in localStorage; saved state via API Lambda.
 - Charts with visx: skill trend lines, top-skills bars, sparklines, gap bars.
 
+## Infrastructure (infra/template.yaml)
+
+- One SAM stack, region `ap-south-1`. Validated offline with `sam validate --lint`; the SAM CLI
+  is a tool, not a repository dependency, and is not committed.
+- **Nothing here carries a standing charge.** No VPC, no NAT gateway, no API Gateway, no Athena,
+  no GSI, no point-in-time recovery, no DynamoDB stream, no SNS topic, no custom domain, no KMS
+  customer key. Everything is per-request or free at this volume.
+- DynamoDB: on-demand, TTL on `expiresAt`, SSE with the AWS-owned key, `DeletionPolicy: Retain`.
+  The skill history is the one thing here that cannot be rebuilt, because the source APIs only
+  serve a recent window.
+- S3: private, versioned, all public access blocked, readable only by this distribution through
+  Origin Access Control with an `AWS:SourceArn` condition. Old versions expire after 30 days, so
+  rollback is possible without paying to keep every daily document forever.
+- CloudFront: HTTP/2 and 3, the managed CachingOptimized policy, 403 and 404 rewritten to
+  `index.html` for client-side routing.
+- SQS: an ingest queue with a 14-day dead-letter queue behind it, `maxReceiveCount` 3, and a
+  visibility timeout six times the worker's own. `BatchSize: 1`, so one slow source never delays
+  another, with `ReportBatchItemFailures` — without which the handler's `batchItemFailures` is
+  ignored and a partial failure redelivers the whole batch.
+- Four log groups are declared explicitly. Lambda creates its own on first invocation with
+  retention set to never expire, and no function property changes that, so without these
+  resources the logs accumulate and bill forever.
+- Three alarms with no SNS action: DLQ not empty, publisher errors, and no worker invocation in
+  36 hours. The last is the one that catches a silent pipeline — the failure mode that looks
+  exactly like a quiet job market.
+- Reserved concurrency everywhere: dispatcher 1, worker 2, publisher 1, api 5. On the worker it
+  is what keeps the per-container rate limiters meaningful; on the api it caps what a flood can
+  cost.
+- IAM is written per function rather than with SAM's policy templates, because the templates are
+  broader than needed:
+  - dispatcher: `sqs:SendMessage` on one queue. No DynamoDB access at all, which is why its
+    environment carries no `TABLE_NAME`.
+  - worker: `PutItem`, `UpdateItem`, `GetItem` on the table — no `Query`, no `Scan`, no
+    `DeleteItem` — plus `GetParameters` under the Adzuna prefix and `kms:Decrypt` scoped to SSM
+    by a `ViaService` condition.
+  - publisher: `Query` and `GetItem` on the table, `PutObject` under `data/*` only, so a bug
+    cannot overwrite the dashboard's own HTML in the same bucket.
+  - api: `Query`, `PutItem`, `DeleteItem` restricted by `dynamodb:LeadingKeys` to `USER#me`, so
+    even with a leaked secret it cannot read a posting or a skill count.
+- The SSM parameters are referenced, never created: a SecureString cannot be created by
+  CloudFormation without putting its value in the template.
+- Lambdas are bundled with esbuild, `@aws-sdk/*` marked external so the runtime's own copy is
+  used. `config/sources.json` is a static import rather than a file read for the same reason:
+  a path relative to `import.meta.url` points outside the deployment package once the handler is
+  bundled.
+
 ## Evolution
 - >~20k postings: move filtering to the API or add Athena over Parquet snapshots in S3.
 - Resume-to-JD Matcher: separate stack (Bedrock, Haiku for extraction), linked from each posting.
