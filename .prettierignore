@@ -1,0 +1,13 @@
+package-lock.json
+node_modules/
+dist/
+build/
+coverage/
+.aws-sam/
+test-results/
+playwright-report/
+packages/web/public/sample/
+
+# Spec documents: kept verbatim as written, not reflowed.
+CLAUDE.md
+DESIGN.md

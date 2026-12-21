@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023", "dom"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "checkJs": true,
+    "maxNodeModuleJsDepth": 0,
+    "allowJs": true,
+    "noEmit": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "paths": {
+      "@job-radar/core": ["./packages/core/src/index.js"]
+    },
+    "types": ["node"]
+  },
+  "include": ["packages/*/src/**/*.js", "packages/*/src/**/*.jsx", "infra/**/*.js", "*.config.js"],
+  "exclude": ["node_modules", "dist", "build", "coverage", ".aws-sam"]
+}

@@ -23,6 +23,6 @@ Personal job-market radar. Daily ingest of job postings from official sources ->
 - One adapter file per source, same normalized output.
 - Official APIs and public feeds only. Never scrape LinkedIn/Indeed/Instahyre.
 - Never call live APIs in tests; use fixtures.
-- Before saying a task is done: `npm test` and `npm run lint` pass.
+- Before saying a task is done: `npm test`, `npm run lint`, `npm run format:check` and `npm run typecheck` pass.
 - Ask before adding dependencies or any AWS resource that costs money.
 - Stop for review after each milestone.
