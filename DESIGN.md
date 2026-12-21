@@ -36,6 +36,11 @@ them, so adding a field stays backwards compatible and only a meaning change bum
   - change30d is a ratio (0.5 = +50%) or null when there is no earlier period; the series is dense, with explicit zeros.
 - meta.json: { contractVersion, generatedAt, sources: [{ source, lastSuccessAt, lastRunCount, status, error? }] }
   - status is ok | stale | failed | disabled: stale means the last run failed and the data shown is the previous good run's; failed means the source has never succeeded; disabled means it is switched off in `config/sources.json` and was never asked to run.
+  - `failedRequests` is published alongside `ok` when the last good run tolerated a failed
+    endpoint. Without it, tolerating a dead Greenhouse board — see Adapters — would mean one
+    company's jobs quietly vanishing while the panel reported `ok` forever, which is precisely the
+    blindness `meta.json` exists to prevent. The status stays `ok` because the source really is
+    working; the count is how it says "working, but not whole".
   - `disabled` was added after M3 review. Without it a source you had deliberately switched off was published as `failed` — the same word the panel uses for a broken adapter — which trains you to ignore the panel. It is taken from the config, not the table, so switching a source off shows up on the next publish without it having to run first.
 - If a source fails, keep its last good data and mark it stale in meta.json.
 - All date keys are UTC. A key that shifted with the viewer's offset would file one posting under two days.
@@ -210,7 +215,11 @@ and how an adapter change is checked against the JSON it ends up producing.
   /saved/{id}` is checked against `postingIdSchema` (`<source>:<externalId>`, bounded); before
   that, `PUT /saved/../../etc/passwd`, a five-thousand-character id and a single space were all
   accepted and written straight into the user's partition as sort keys.
-- No secrets or full posting bodies in logs; structured JSON logs with a run ID.
+- No secrets or full posting bodies in logs; structured JSON logs with a run ID. `createLogger`
+  wraps a plain string as `{ message }` rather than spreading it: the adapters log prose and the
+  Lambda logger takes objects, and spreading a string yields one key per character. Every
+  "skipped N of M items" warning was reaching CloudWatch as a 57-key map of single letters. The
+  `any` on the adapter `deps` type is why the checker never said so, and `deps` is now typed.
 
 ## Frontend
 - Loads static JSON via TanStack Query (long staleTime); filtering and sorting in the browser.
