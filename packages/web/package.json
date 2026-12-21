@@ -3,11 +3,36 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "React dashboard (Vite). Wired in M0, implemented in M5.",
+  "description": "React dashboard (Vite + Tailwind + visx + TanStack).",
   "exports": {
     ".": "./src/index.js"
   },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
   "dependencies": {
-    "@job-radar/core": "*"
+    "@job-radar/core": "*",
+    "@tanstack/react-query": "5.108.9",
+    "@tanstack/react-table": "9.3.3",
+    "@visx/axis": "4.0.0",
+    "@visx/curve": "4.0.0",
+    "@visx/grid": "4.0.0",
+    "@visx/group": "4.0.0",
+    "@visx/responsive": "4.0.0",
+    "@visx/scale": "4.0.0",
+    "@visx/shape": "4.0.0",
+    "@visx/tooltip": "4.0.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.5"
   }
 }

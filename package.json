@@ -21,12 +21,18 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc -p jsconfig.json --noEmit",
     "local:ingest": "node packages/ingest/src/local/run-ingest.js",
+    "dev": "npm run dev --workspace @job-radar/web",
+    "build": "npm run build --workspace @job-radar/web",
+    "preview": "npm run preview --workspace @job-radar/web",
     "infra:validate": "cd infra && sam validate --lint",
     "infra:build": "cd infra && sam build",
     "infra:deploy": "cd infra && sam deploy"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
     "@types/node": "22.20.8",
     "@vitest/coverage-v8": "5.1.2",
     "aws-sdk-client-mock": "4.1.0",
@@ -34,6 +40,7 @@
     "eslint": "10.17.0",
     "eslint-config-prettier": "10.2.0",
     "globals": "17.15.0",
+    "jsdom": "31.3.0",
     "prettier": "3.10.3",
     "typescript": "7.1.2",
     "vitest": "5.1.2"

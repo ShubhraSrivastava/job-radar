@@ -5,6 +5,7 @@
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "checkJs": true,
+    "jsx": "react-jsx",
     "maxNodeModuleJsDepth": 0,
     "allowJs": true,
     "noEmit": true,
@@ -18,7 +19,7 @@
     "paths": {
       "@job-radar/core": ["./packages/core/src/index.js"]
     },
-    "types": ["node"]
+    "types": ["node", "vite/client"]
   },
   "include": ["packages/*/src/**/*.js", "packages/*/src/**/*.jsx", "infra/**/*.js", "*.config.js"],
   "exclude": ["node_modules", "dist", "build", "coverage", ".aws-sam"]

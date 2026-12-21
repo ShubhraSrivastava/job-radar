@@ -33,8 +33,12 @@ export default defineConfig({
         test: {
           name: 'web',
           root: './packages/web',
-          environment: 'node',
+          // jsdom, not node: the components are tested by rendering them. The
+          // pure modules under src/lib would run happily in node, but splitting
+          // one package across two environments buys nothing here.
+          environment: 'jsdom',
           include: ['src/**/*.test.{js,jsx}'],
+          setupFiles: ['./src/test-setup.js'],
         },
       },
       {
@@ -54,7 +58,14 @@ export default defineConfig({
       reporter: ['text', 'lcov'],
       reportsDirectory: './coverage',
       include: ['packages/*/src/**/*.{js,jsx}'],
-      exclude: ['**/*.test.{js,jsx}', '**/fixtures/**'],
+      exclude: [
+        '**/*.test.{js,jsx}',
+        '**/fixtures/**',
+        // Builders and setup: test support, not code under test.
+        '**/*.test-support.js',
+        '**/test-setup.js',
+        '**/main.jsx',
+      ],
     },
   },
 });
