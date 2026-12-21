@@ -13,7 +13,14 @@
 
 ## DynamoDB (table JobRadar, on-demand, TTL on expiresAt)
 - Posting:     PK=POSTING#<yyyy-mm-dd of postedAt>   SK=<source>#<externalId>   (stable key => re-fetch is idempotent)
-- Skill count: PK=SKILLCOUNT#<skill>                 SK=<yyyy-mm-dd of first fetch>   count (ADD, only when the posting was newly inserted)
+- Skill count: PK=SKILLCOUNT#<skill>                 SK=<yyyy-mm-dd of postedAt>      count (ADD, only when the posting was newly inserted)
+  - **Changed from "first fetch" at M3.** Keying on the fetch date makes the series a function
+    of when the pipeline ran: an outage carves a false dip and the catch-up run puts a false
+    spike beside it, Adzuna's `max_days_old` window smears a week of adverts onto whichever day
+    we happened to fetch, and the first run files every backfilled posting under day one.
+    Keying on `postedAt` makes the bucket a property of the advert. The cost is that the most
+    recent days keep filling in as postings are discovered, so "today" always reads low — a
+    visible, explainable artefact rather than a dip that looks like the market moving.
 - Source state:PK=SOURCE#<source>                    SK=STATE   lastSuccessAt, lastRunCount, lastError
 - Saved state: PK=USER#me                            SK=SAVED#<postingId>   status: saved|applied|ignored, note, updatedAt
 - TTL: postings 90 days, skill counts 400 days.
@@ -103,6 +110,64 @@ them, so adding a field stays backwards compatible and only a meaning change bum
   `interval` such as `per-year-salary`; `one-time` yields no salary, because a fixed payment is not
   a rate. The stack sits in the titled `lists`, not in `descriptionPlain`.
 
+## Lambdas
+
+- **Dispatcher** (scheduled): one SQS message per enabled source, carrying the source *name*
+  only. The worker loads `config/sources.json` itself, so a config change takes effect on the
+  next run with no message format to version, and a message that sits in the DLQ overnight
+  cannot resurrect a stale board list. SQS reports per-entry failures in the response rather
+  than throwing, so those are checked and raised — otherwise a source is silently dropped.
+- **Worker** (SQS): one message is one source. Failures are returned as
+  `batchItemFailures`, so only the failing source is retried and the healthy sources in the
+  same batch are not re-fetched. An unparseable message is reported as failed without being
+  retried, since it will never parse. A source that is disabled by the time its message
+  arrives does nothing and reports success.
+- **Publisher** (scheduled, ~30 min later): reads only. It never writes to the table, so
+  re-running it is always safe and is the first thing to try when the dashboard looks wrong.
+  All three documents are built and validated before any is written: a half-published set —
+  new postings beside yesterday's trends — renders without complaint and is worse than none.
+- **API** (Function URL): saved state only. The shared secret is read from SSM at cold start
+  rather than from an environment variable, which anyone who can read the function's
+  configuration can see. Comparison is timing-safe.
+
+### Idempotency, concretely
+
+- A posting is written with `ConditionExpression: attribute_not_exists(PK)` under a key derived
+  from its own `postedAt`, source and id. Re-running a day inserts nothing.
+- Skill counts are incremented **only for postings that write actually inserted**, so a replayed
+  SQS batch cannot inflate them.
+- Counts are tallied in memory first, then written as one atomic `ADD` per (skill, day) pair.
+  One `ADD` per skill per posting would be roughly 20 000 writes a day at full volume — about
+  $0.75 a month, on a project whose budget is zero. Tallying makes it a few hundred.
+- `ADD` rather than read-then-write because two workers running different sources can touch the
+  same skill on the same day, and an atomic counter is the only thing that stays correct
+  without a lock.
+
+**Known limitation.** Postings are inserted before their skills are counted. If a counter write
+fails partway through a batch — a DynamoDB throttle that outlasts the SDK's own retries — the
+postings are already stored, so the SQS retry sees them as existing and counts nothing: the
+counts written before the failure stand, the rest are lost. The consequence is that some skills
+read low for one day. Accepted for now, and demonstrated by a test named as such in
+`store/postings.test.js` so it cannot quietly stop being true. Closing it means marking each
+posting as counted and re-reading the ones that are not, which changes the `fetchedAt` and
+`expiresAt` semantics above — worth doing deliberately rather than in passing.
+
+### Reads, and why there is no GSI
+
+- Postings: one Query per day over `POSTING#<date>`, newest day first, stopping once the limit
+  is reached. Up to 90 small Queries once a day, against a GSI on `postedAt` that would double
+  the write cost of every posting forever.
+- Trends: one Query per skill in the dictionary over `SKILLCOUNT#<skill>`, bounded by the
+  window. The dictionary is the complete set of names that can ever have been counted, so
+  there is nothing to discover and no Scan to run.
+
+### Local runner
+
+`npm run local:ingest` wires the real worker and publisher to an in-memory table and bucket and
+writes the three documents to `packages/web/public/sample/`. Offline from recorded fixtures by
+default, `--live` against the real APIs. It is how the M5 dashboard's sample data is generated,
+and how an adapter change is checked against the JSON it ends up producing.
+
 ## Reliability
 - Per-source isolation: a failing source never blocks others; retries with backoff; DLQ alarm.
 - Idempotent writes and counts; re-running a day causes no duplicates.
@@ -111,7 +176,14 @@ them, so adding a field stays backwards compatible and only a meaning change bum
 
 ## Security
 - Least-privilege IAM per Lambda (workers: DynamoDB write + SSM read for their keys; publisher: DynamoDB read + S3 write; api: DynamoDB access limited to USER#me).
-- Private S3 + CloudFront OAC. API protected by IAM or a shared-secret header.
+- Private S3 + CloudFront OAC. API protected by a shared-secret header, read from SSM at cold
+  start and compared timing-safely.
+  - **Known limit, decided at M3.** The dashboard is a static site, so for the browser to send
+    that header the secret has to be in the JavaScript bundle, where anyone who loads the page
+    can read it. The same is true of SigV4 without Cognito. It deters casual probing and
+    nothing more. The real fix is to put the Function URL behind the same CloudFront
+    distribution with OAC, so the browser sends no secret at all and only CloudFront can reach
+    the Lambda; that is an M4 decision and is noted there.
 - No secrets or full posting bodies in logs; structured JSON logs with a run ID.
 
 ## Frontend

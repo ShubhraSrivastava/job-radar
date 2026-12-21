@@ -6,10 +6,11 @@ showing what the market actually wants — and where my own skills fall short of
 
 Built to run for about **$0/month** on AWS.
 
-> **Status: M2 complete.** The shared core and the three source adapters are built and
-> tested against recorded fixtures; the Lambdas, infrastructure and dashboard are still to
-> come, so there is nothing to look at yet. See [Milestones](#milestones) for exactly what
-> works today.
+> **Status: M3 complete.** The whole ingest pipeline runs end to end — adapters, DynamoDB
+> writes, and the three published JSON documents — and `npm run local:ingest` will run it on
+> your machine with no AWS account and leave the output in
+> `packages/web/public/sample/`. There is still no infrastructure and no dashboard. See
+> [Milestones](#milestones) for exactly what works today.
 
 ## Contents
 
@@ -83,6 +84,19 @@ npm test
 npm run lint
 ```
 
+To see the pipeline actually run, with no AWS account and no network:
+
+```bash
+npm run local:ingest
+```
+
+That wires the real worker and publisher to an in-memory table and writes
+`postings.json`, `trends.json` and `meta.json` into `packages/web/public/sample/`
+— the data the dashboard will be built against in M5. Those files are generated,
+so they are not committed. Add `--live` to fetch from the real APIs instead of
+the recorded fixtures; Adzuna is skipped unless `ADZUNA_APP_ID` and
+`ADZUNA_APP_KEY` are set, since it is the one source that needs credentials.
+
 Nothing here needs AWS credentials or network access: tests run against recorded
 fixtures and the dashboard runs on generated sample data until M6.
 
@@ -98,6 +112,7 @@ fixtures and the dashboard runs on generated sample data until M6.
 | `npm run format`        | Prettier write                                  |
 | `npm run format:check`  | Prettier check (what CI runs)                   |
 | `npm run typecheck`     | `tsc --noEmit` over the JSDoc-annotated sources |
+| `npm run local:ingest`  | Run the whole pipeline locally, no AWS account  |
 
 ## Milestones
 
@@ -106,8 +121,8 @@ fixtures and the dashboard runs on generated sample data until M6.
 | M0  | Scaffold: workspaces, ESLint, Prettier, Vitest, type checking     | ✅ Done |
 | M1  | Core: zod schemas, skills dictionary, `extractSkills` and helpers | ✅ Done |
 | M2  | Adapters: Adzuna (India), Greenhouse, Lever                       | ✅ Done |
-| M3  | Lambdas (dispatcher, worker, publisher, api) + local runner       | ⬜ Next |
-| M4  | Infra: SAM template, validated but not deployed                   | ⬜      |
+| M3  | Lambdas (dispatcher, worker, publisher, api) + local runner       | ✅ Done |
+| M4  | Infra: SAM template, validated but not deployed                   | ⬜ Next |
 | M5  | Frontend on sample data                                           | ⬜      |
 | M6  | Deploy and connect to real data                                   | ⬜      |
 | M7  | Polish: CI, diagram, decisions, screenshots, runbook              | ⬜      |
@@ -143,6 +158,22 @@ _Full write-up pending (M7)._ The decisions worth recording so far:
   stops at sentence boundaries so "…with Express. Express yourself" cannot veto itself. The
   cost is a false negative on terse phrasings; the benefit is that trend lines measure
   demand rather than English.
+- **Skill counts are keyed by the day a job was posted, not the day we fetched it.**
+  `DESIGN.md` originally said first-fetch. That makes every trend line a function of when the
+  pipeline ran: an outage carves a false dip and the catch-up run puts a false spike beside it,
+  Adzuna's seven-day window smears a week of adverts onto one day, and the very first run files
+  months of backfill under day one. Keying on `postedAt` makes the bucket a property of the
+  advert. The cost is that recent days fill in as postings are discovered, so "today" always
+  reads low — a visible artefact rather than one that looks like news.
+- **Skill counts are tallied in memory before being written.** One atomic `ADD` per skill per
+  posting would be roughly 20 000 writes a day at full volume, about $0.75 a month. Tallying
+  per (skill, day) first makes it a few hundred. Cost is a feature.
+- **No global secondary index.** Postings are read with one Query per day and trends with one
+  Query per dictionary skill — around 200 small reads, once a day. A GSI would double the write
+  cost of every posting forever to save that.
+- **The publisher only reads.** It never writes to the table, so re-running it is always safe
+  and is the first thing to try when the dashboard looks wrong. All three documents are built
+  and validated before any is written, because a half-published set renders without complaint.
 - **Adapters return `{ postings, stats }`, not an array.** A run has to be able to say what
   it skipped and why, because `meta.json` reports each source as ok, stale or failed and a
   silently short day looks identical to a healthy one. A malformed _item_ is skipped and
