@@ -61,8 +61,11 @@ export const trendsDocumentSchema = z.object({
  * - `ok`: the last run succeeded.
  * - `stale`: the last run failed, so the data shown is the previous good run's.
  * - `failed`: the source has never succeeded, so there is nothing to show.
+ * - `disabled`: switched off in `config/sources.json`, so it was never asked to
+ *   run. Distinct from `failed` on purpose: a source you turned off yourself is
+ *   not a fault, and a panel that calls it one trains you to ignore the panel.
  */
-export const SOURCE_STATUSES = /** @type {const} */ (['ok', 'stale', 'failed']);
+export const SOURCE_STATUSES = /** @type {const} */ (['ok', 'stale', 'failed', 'disabled']);
 
 /** One source's health, as shown by the dashboard's status indicator. */
 export const sourceStatusSchema = z.object({

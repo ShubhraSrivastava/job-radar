@@ -266,3 +266,62 @@ describe('trendWindow', () => {
     expect(trendWindow(1, FIXED_NOW)).toEqual({ from: '2026-12-20', to: '2026-12-20' });
   });
 });
+
+describe('buildMetaDocument: disabled sources', () => {
+  /**
+   * @param {Record<string, unknown>} overrides - state fields to override
+   * @returns {any} one source's state
+   */
+  const state = (overrides) => ({
+    source: 'lever',
+    lastSuccessAt: null,
+    lastRunCount: 0,
+    lastError: null,
+    ...overrides,
+  });
+
+  it('reports a switched-off source as disabled, not failed', () => {
+    // Before this, a source you turned off yourself was published as `failed`,
+    // which is the same word the panel uses for an adapter that is broken.
+    const document = buildMetaDocument([state({ enabled: false })], { now: FIXED_NOW });
+    expect(document.sources[0]?.status).toBe('disabled');
+  });
+
+  it('still reports an enabled source that has never run as failed', () => {
+    const document = buildMetaDocument([state({ enabled: true })], { now: FIXED_NOW });
+    expect(document.sources[0]?.status).toBe('failed');
+  });
+
+  it('treats a missing enabled flag as enabled, so old callers are unaffected', () => {
+    const document = buildMetaDocument([state({})], { now: FIXED_NOW });
+    expect(document.sources[0]?.status).toBe('failed');
+  });
+
+  it('prefers disabled over stale for a source switched off after a failure', () => {
+    const document = buildMetaDocument(
+      [state({ enabled: false, lastSuccessAt: '2026-12-01T00:00:00.000Z', lastError: 'boom' })],
+      { now: FIXED_NOW },
+    );
+    expect(document.sources[0]?.status).toBe('disabled');
+  });
+
+  it('publishes no error for a disabled source', () => {
+    // The stored message describes a run nobody is waiting on any more.
+    const document = buildMetaDocument(
+      [state({ enabled: false, lastSuccessAt: '2026-12-01T00:00:00.000Z', lastError: 'boom' })],
+      { now: FIXED_NOW },
+    );
+    expect(document.sources[0]).not.toHaveProperty('error');
+  });
+
+  it('keeps the last good run visible while the source is off', () => {
+    const document = buildMetaDocument(
+      [state({ enabled: false, lastSuccessAt: '2026-12-01T00:00:00.000Z', lastRunCount: 7 })],
+      { now: FIXED_NOW },
+    );
+    expect(document.sources[0]).toMatchObject({
+      lastSuccessAt: '2026-12-01T00:00:00.000Z',
+      lastRunCount: 7,
+    });
+  });
+});

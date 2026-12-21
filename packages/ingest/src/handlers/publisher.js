@@ -125,16 +125,18 @@ export async function publish(deps) {
   for (const source of config.sources) {
     // eslint-disable-next-line no-await-in-loop -- one Get per configured source, of which there are three
     const state = await readSourceState(source.source, { documents, tableName });
-    states.push(
-      state ?? {
-        // A source that has never run is reported as failed rather than left out:
-        // "configured but never succeeded" is exactly what the panel should say.
-        source: source.source,
-        lastSuccessAt: null,
-        lastRunCount: 0,
-        lastError: null,
-      },
-    );
+    states.push({
+      // A source that has never run is reported rather than left out:
+      // "configured but never succeeded" is exactly what the panel should say.
+      source: source.source,
+      lastSuccessAt: null,
+      lastRunCount: 0,
+      lastError: null,
+      ...state,
+      // Taken from the config, not the table, so switching a source off is
+      // reflected on the next publish without needing it to run first.
+      enabled: source.enabled,
+    });
   }
 
   const documentsToWrite = /** @type {const} */ ([

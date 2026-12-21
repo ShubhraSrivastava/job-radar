@@ -142,7 +142,7 @@ export function buildTrendsDocument(countsBySkill, { windowDays, now }) {
  * @returns {import('@job-radar/core').SourceStatus} the status
  */
 function sourceStatus(state) {
-  const status = state.lastSuccessAt === null ? 'failed' : state.lastError ? 'stale' : 'ok';
+  const status = statusOf(state);
 
   return {
     source: state.source,
@@ -150,8 +150,10 @@ function sourceStatus(state) {
     lastRunCount: state.lastRunCount,
     status,
     // Truncated because this is published to the web, and an unbounded error
-    // message is an unbounded amount of our internals on a public CDN.
-    ...(state.lastError ? { error: truncate(state.lastError, 500) } : {}),
+    // message is an unbounded amount of our internals on a public CDN. A
+    // switched-off source publishes no error even if it failed before it was
+    // switched off: that message describes a run nobody is waiting on.
+    ...(state.lastError && status !== 'disabled' ? { error: truncate(state.lastError, 500) } : {}),
   };
 }
 
@@ -161,7 +163,29 @@ function sourceStatus(state) {
  * @property {string | null} lastSuccessAt - ISO instant of the last success
  * @property {number} lastRunCount - postings on that run
  * @property {string | null} lastError - the last failure's message
+ * @property {boolean} [enabled] - false when the source is switched off in config
  */
+
+/**
+ * Which of the four statuses a source is in.
+ *
+ * `disabled` is checked first and on its own: a source that is switched off has
+ * never been asked to run, so whatever its stored state says is history, not a
+ * fault. Reporting it as `failed` — which is what this did before — tells you
+ * something is broken when you are the one who broke it on purpose.
+ *
+ * @param {SourceStateInput} state - the stored state
+ * @returns {import('@job-radar/core').SourceStatus['status']} the status
+ */
+function statusOf(state) {
+  if (state.enabled === false) {
+    return 'disabled';
+  }
+  if (state.lastSuccessAt === null) {
+    return 'failed';
+  }
+  return state.lastError ? 'stale' : 'ok';
+}
 
 /**
  * `meta.json`.
