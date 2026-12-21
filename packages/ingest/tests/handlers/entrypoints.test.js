@@ -47,7 +47,6 @@ beforeEach(() => {
   // AWS_REGION is still set because the SDK itself reads it; the env schemas no
   // longer do.
   process.env.AWS_REGION = 'ap-south-1';
-  process.env.ALLOWED_ORIGIN = 'https://radar.example';
 });
 
 afterEach(() => {

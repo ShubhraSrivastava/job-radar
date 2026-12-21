@@ -141,7 +141,6 @@ describe('PUT /saved/{id}', () => {
       {
         documents: createMemoryTable(),
         tableName,
-        allowedOrigin: '*',
         now: FIXED_NOW,
         logger: logger(),
       },
@@ -162,7 +161,6 @@ describe('PUT /saved/{id}', () => {
       {
         documents: createMemoryTable(),
         tableName,
-        allowedOrigin: '*',
         now: FIXED_NOW,
         logger: logger(),
       },
