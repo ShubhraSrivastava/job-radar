@@ -15,6 +15,8 @@ import { mockClient } from 'aws-sdk-client-mock';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearCredentialCache } from '../../src/aws/params.js';
+import { resetClients } from '../../src/aws/clients.js';
+import { clearSourcesConfigCache } from '../../src/config/load-sources.js';
 
 /**
  * The four Lambda entry points, with the AWS SDK itself mocked.
@@ -39,8 +41,13 @@ beforeEach(() => {
     client.reset();
   }
   clearCredentialCache();
+  clearSourcesConfigCache();
+  resetClients();
   process.env.TABLE_NAME = 'JobRadar-test';
+  // AWS_REGION is still set because the SDK itself reads it; the env schemas no
+  // longer do.
   process.env.AWS_REGION = 'ap-south-1';
+  process.env.ALLOWED_ORIGIN = 'https://radar.example';
 });
 
 afterEach(() => {

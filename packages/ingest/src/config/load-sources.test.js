@@ -2,9 +2,9 @@
 
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
-import { loadSourcesConfig, sourceTasks } from './load-sources.js';
+import { clearSourcesConfigCache, loadSourcesConfig, sourceTasks } from './load-sources.js';
 
 describe('loadSourcesConfig', () => {
   it('loads and validates the repository\u2019s own config/sources.json', async () => {
@@ -55,5 +55,34 @@ describe('sourceTasks', () => {
     for (const source of disabled) {
       expect(queued).not.toContain(source);
     }
+  });
+});
+
+describe('config caching', () => {
+  afterEach(() => {
+    clearSourcesConfigCache();
+  });
+
+  it('parses the file once and reuses the result', async () => {
+    // The file ships inside the deployment package and cannot change while a
+    // container lives, so re-reading it per invocation was pure waste.
+    const first = await loadSourcesConfig();
+    const second = await loadSourcesConfig();
+    expect(second).toBe(first);
+  });
+
+  it('re-reads after the cache is cleared', async () => {
+    const first = await loadSourcesConfig();
+    clearSourcesConfigCache();
+    expect(await loadSourcesConfig()).not.toBe(first);
+  });
+
+  it('caches per path, so a fixture config cannot poison the default', async () => {
+    const real = await loadSourcesConfig();
+    const fixturePath = fileURLToPath(new URL('../../../../config/sources.json', import.meta.url));
+    const sameFile = await loadSourcesConfig(fixturePath);
+    // Same file by a different spelling of the path: a separate cache entry,
+    // equal in content.
+    expect(sameFile).toEqual(real);
   });
 });

@@ -15,12 +15,56 @@ import { enabledSources, parseSourcesConfig } from './sources-schema.js';
 const CONFIG_URL = new URL('../../../../config/sources.json', import.meta.url);
 
 /**
+ * The config, parsed once per container.
+ *
+ * Keyed by path so a test that loads a fixture config does not poison the
+ * default. The file ships inside the deployment package and cannot change while
+ * a container lives, so re-reading and re-parsing it on every invocation was
+ * pure waste — the handlers called this inside `handler()`.
+ *
+ * @type {Map<string, import('./sources-schema.js').SourcesConfig>}
+ */
+const configCache = new Map();
+
+/**
+ * Freeze an object and everything under it.
+ *
+ * The cached config is now shared by every caller in the container, so a stray
+ * mutation would travel between invocations and be very hard to find. Modules
+ * are strict mode, so writing to a frozen object throws rather than silently
+ * doing nothing.
+ *
+ * @template T
+ * @param {T} value - the value to freeze
+ * @returns {T} the same value, deeply frozen
+ */
+function deepFreeze(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const inner of Object.values(value)) {
+      deepFreeze(inner);
+    }
+  }
+  return value;
+}
+
+/** Drop the parsed config. Tests call this; a Lambda never needs to. */
+export function clearSourcesConfigCache() {
+  configCache.clear();
+}
+
+/**
  * Read and validate `config/sources.json`.
  *
  * @param {string} [path] - an explicit path, for tests
  * @returns {Promise<import('./sources-schema.js').SourcesConfig>} the validated config
  */
 export async function loadSourcesConfig(path = fileURLToPath(CONFIG_URL)) {
+  const cached = configCache.get(path);
+  if (cached) {
+    return cached;
+  }
+
   let text;
   try {
     text = await readFile(path, 'utf8');
@@ -42,7 +86,9 @@ export async function loadSourcesConfig(path = fileURLToPath(CONFIG_URL)) {
     );
   }
 
-  return parseSourcesConfig(data);
+  const config = deepFreeze(parseSourcesConfig(data));
+  configCache.set(path, config);
+  return config;
 }
 
 /**
