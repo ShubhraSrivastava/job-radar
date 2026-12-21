@@ -4,7 +4,12 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { clearSourcesConfigCache, loadSourcesConfig, sourceTasks } from './load-sources.js';
+import {
+  bundledConfig,
+  clearSourcesConfigCache,
+  loadSourcesConfig,
+  sourceTasks,
+} from './load-sources.js';
 
 describe('loadSourcesConfig', () => {
   it('loads and validates the repository\u2019s own config/sources.json', async () => {
@@ -84,5 +89,40 @@ describe('config caching', () => {
     // Same file by a different spelling of the path: a separate cache entry,
     // equal in content.
     expect(sameFile).toEqual(real);
+  });
+});
+
+describe('bundledConfig', () => {
+  afterEach(() => {
+    clearSourcesConfigCache();
+  });
+
+  it('validates the config that ships with the code', () => {
+    // Imported rather than read from disk: once a handler is bundled to
+    // /var/task/index.js, a path relative to import.meta.url points outside the
+    // deployment package and every Lambda dies at cold start.
+    const config = bundledConfig();
+    expect(config.version).toBe(1);
+    expect(config.sources.map((source) => source.source)).toEqual([
+      'adzuna',
+      'greenhouse',
+      'lever',
+    ]);
+  });
+
+  it('matches what reading the real file gives', async () => {
+    const fromDisk = await loadSourcesConfig(
+      fileURLToPath(new URL('../../../../config/sources.json', import.meta.url)),
+    );
+    expect(bundledConfig()).toEqual(fromDisk);
+  });
+
+  it('is what loadSourcesConfig returns with no path', async () => {
+    expect(await loadSourcesConfig()).toBe(bundledConfig());
+  });
+
+  it('is frozen, since every invocation shares it', () => {
+    expect(Object.isFrozen(bundledConfig())).toBe(true);
+    expect(Object.isFrozen(bundledConfig().sources)).toBe(true);
   });
 });

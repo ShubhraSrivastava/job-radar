@@ -1,18 +1,33 @@
 // @ts-check
 
 import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+
+import sourcesJson from '../../../../config/sources.json' with { type: 'json' };
 
 import { enabledSources, parseSourcesConfig } from './sources-schema.js';
 
 /**
- * Where `config/sources.json` sits relative to this file.
+ * The config is imported, not read from disk.
  *
- * Resolved from `import.meta.url` rather than `process.cwd()`: a Lambda's
- * working directory is not the repository root, and the local runner is invoked
- * from wherever the developer happens to be standing.
+ * It used to be resolved from `import.meta.url` and read with `readFile`, which
+ * works locally and fails in a deployed Lambda: once the handler is bundled to
+ * `/var/task/index.js`, `../../../../config/sources.json` resolves to
+ * `/config/sources.json`, and every function dies at cold start. A static import
+ * is inlined by the bundler, so the config travels with the code.
+ *
+ * `packages/core` already loads its skills dictionary the same way, so this is
+ * the existing pattern rather than a new one.
+ *
+ * The trade-off is that changing a source now needs a deploy. That costs
+ * nothing real: the file is in the repository, so changing it always meant a
+ * commit, and CI deploys on a push to main. What DESIGN.md promises — that a
+ * config change needs no message format to version, and that a message sitting
+ * in the DLQ overnight cannot resurrect a stale board list — is untouched,
+ * because the worker still reads the config rather than the message.
+ *
+ * An explicit path still reads from disk, which is what the tests use to prove
+ * the checked-in file parses.
  */
-const CONFIG_URL = new URL('../../../../config/sources.json', import.meta.url);
 
 /**
  * The config, parsed once per container.
@@ -51,15 +66,34 @@ function deepFreeze(value) {
 /** Drop the parsed config. Tests call this; a Lambda never needs to. */
 export function clearSourcesConfigCache() {
   configCache.clear();
+  bundled = undefined;
+}
+
+/** The bundled config, validated and frozen on first use. */
+let bundled;
+
+/**
+ * The config that shipped with this code.
+ *
+ * @returns {import('./sources-schema.js').SourcesConfig} the validated config
+ */
+export function bundledConfig() {
+  bundled ??= deepFreeze(parseSourcesConfig(sourcesJson));
+  return bundled;
 }
 
 /**
- * Read and validate `config/sources.json`.
+ * Read and validate the sources config.
  *
- * @param {string} [path] - an explicit path, for tests
+ * @param {string} [path] - an explicit path to read from disk; omitted, the
+ *   bundled config is used
  * @returns {Promise<import('./sources-schema.js').SourcesConfig>} the validated config
  */
-export async function loadSourcesConfig(path = fileURLToPath(CONFIG_URL)) {
+export async function loadSourcesConfig(path) {
+  if (path === undefined) {
+    return bundledConfig();
+  }
+
   const cached = configCache.get(path);
   if (cached) {
     return cached;
