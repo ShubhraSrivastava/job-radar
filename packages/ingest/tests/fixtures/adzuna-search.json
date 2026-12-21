@@ -1,0 +1,73 @@
+{
+  "__fixture_note": "SCHEMA-DERIVED, NOT RECORDED. Adzuna requires an app_id/app_key pair that this project does not yet hold (they go into SSM at M6), so unlike the Greenhouse and Lever fixtures beside it this response was built from Adzuna's published OpenAPI schema at https://developer.adzuna.com/swagger/spec/test2.json: field names, types and the string-valued salary_is_predicted all follow that spec. Descriptions are cut at 500 characters because Adzuna's schema says it truncates them there. Replace this file with a recorded response once credentials exist.",
+  "count": 4,
+  "mean": 2150000,
+  "results": [
+    {
+      "id": "4812993110",
+      "created": "2026-12-18T11:42:03Z",
+      "title": "Senior Fullstack Engineer (React / Node.js)",
+      "description": "We are looking for a Senior Fullstack Engineer to join our platform team in Bengaluru. You will build and own services in Node.js and TypeScript, and ship product surfaces in React with modern state management. The role is hybrid, three days a week from our Koramangala office. You should have 6+ years of experience shipping production web applications, strong fundamentals in PostgreSQL and Redis, and comfort owning AWS infrastructure: Lambda, SQS, DynamoDB and CloudFront. Experience with Docker, Terrafor…",
+      "redirect_url": "https://www.adzuna.in/details/4812993110",
+      "latitude": 12.9716,
+      "longitude": 77.5946,
+      "category": { "tag": "it-jobs", "label": "IT Jobs" },
+      "location": {
+        "area": ["India", "Karnataka", "Bengaluru"],
+        "display_name": "Bengaluru, Karnataka"
+      },
+      "salary_min": 2800000,
+      "salary_max": 4200000,
+      "salary_is_predicted": "0",
+      "company": { "display_name": "Zeta Platform Services" },
+      "contract_type": "permanent",
+      "contract_time": "full_time"
+    },
+    {
+      "id": "4809221847",
+      "created": "2026-12-17T06:15:40Z",
+      "title": "Staff Software Engineer, Backend",
+      "description": "Own the design of high-throughput backend systems written in Go and Java. You will work with Kafka, Kubernetes and gRPC, and partner with SRE on observability using Prometheus and Grafana. 10+ years of experience required. This is a remote-first role open across India.",
+      "redirect_url": "https://www.adzuna.in/details/4809221847",
+      "latitude": 18.5204,
+      "longitude": 73.8567,
+      "category": { "tag": "it-jobs", "label": "IT Jobs" },
+      "location": { "area": ["India", "Maharashtra", "Pune"], "display_name": "Pune, Maharashtra" },
+      "salary_min": 5000000,
+      "salary_max": 5000000,
+      "salary_is_predicted": "1",
+      "company": { "display_name": "Harness Technologies" },
+      "contract_type": "permanent",
+      "contract_time": "full_time"
+    },
+    {
+      "id": "4815007733",
+      "created": "2026-12-19T04:03:11Z",
+      "title": "React Developer",
+      "description": "Frontend engineer wanted for a product team in Hyderabad. React, Redux, Tailwind CSS and Vite. 3 years of experience. Work from office.",
+      "redirect_url": "https://www.adzuna.in/details/4815007733",
+      "latitude": 17.385,
+      "longitude": 78.4867,
+      "category": { "tag": "it-jobs", "label": "IT Jobs" },
+      "location": {
+        "area": ["India", "Telangana", "Hyderabad"],
+        "display_name": "Hyderabad, Telangana"
+      },
+      "company": { "display_name": "Qube Digital" },
+      "contract_time": "full_time"
+    },
+    {
+      "id": "4815007733",
+      "created": "2026-12-19T04:03:11Z",
+      "title": "React Developer",
+      "description": "Duplicate of the record above: Adzuna returns the same job for overlapping queries, and the adapter counts it as a duplicate rather than storing it twice.",
+      "redirect_url": "https://www.adzuna.in/details/4815007733",
+      "category": { "tag": "it-jobs", "label": "IT Jobs" },
+      "location": {
+        "area": ["India", "Telangana", "Hyderabad"],
+        "display_name": "Hyderabad, Telangana"
+      },
+      "company": { "display_name": "Qube Digital" }
+    }
+  ]
+}

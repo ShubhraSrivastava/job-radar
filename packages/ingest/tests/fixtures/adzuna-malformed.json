@@ -1,0 +1,39 @@
+{
+  "__fixture_note": "SCHEMA-DERIVED, NOT RECORDED. Four records a real feed could plausibly contain: one usable, one with no title, one whose id is missing, and one whose redirect_url is not a URL. The adapter must keep the first and count the rest as skipped.",
+  "count": 4,
+  "results": [
+    {
+      "id": "4812993110",
+      "created": "2026-12-18T11:42:03Z",
+      "title": "Backend Engineer, AWS",
+      "description": "Node.js and AWS Lambda. Bengaluru.",
+      "redirect_url": "https://www.adzuna.in/details/4812993110",
+      "location": { "area": ["India", "Karnataka", "Bengaluru"], "display_name": "Bengaluru" },
+      "company": { "display_name": "Acme Cloud" }
+    },
+    {
+      "id": "4812993111",
+      "created": "2026-12-18T11:42:03Z",
+      "description": "No title at all.",
+      "redirect_url": "https://www.adzuna.in/details/4812993111",
+      "location": { "display_name": "Pune" },
+      "company": { "display_name": "Acme Cloud" }
+    },
+    {
+      "created": "2026-12-18T11:42:03Z",
+      "title": "No identifier",
+      "description": "Nothing to key this on.",
+      "redirect_url": "https://www.adzuna.in/details/none",
+      "location": { "display_name": "Chennai" }
+    },
+    {
+      "id": "4812993113",
+      "created": "2026-12-18T11:42:03Z",
+      "title": "Broken link",
+      "description": "The redirect_url is not a URL.",
+      "redirect_url": "not-a-url",
+      "location": { "display_name": "Mumbai" },
+      "company": { "display_name": "Acme Cloud" }
+    }
+  ]
+}

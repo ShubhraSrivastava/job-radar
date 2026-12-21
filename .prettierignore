@@ -11,3 +11,7 @@ packages/web/public/sample/
 # Spec documents: kept verbatim as written, not reflowed.
 CLAUDE.md
 DESIGN.md
+
+# Recorded API responses. Reformatting them would stop them being what the API
+# actually sent, which is the only reason to keep them in the repo at all.
+packages/ingest/tests/fixtures/
