@@ -2,11 +2,10 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { handleRequest, postingIdFromPath, secretsMatch } from '../../src/handlers/api.js';
+import { handleRequest, postingIdFromPath, routePath } from '../../src/handlers/api.js';
 import { createMemoryTable } from '../../src/local/memory-store.js';
 import { FIXED_NOW } from '../helpers/fixtures.js';
 
-const SECRET = 'a-shared-secret-value';
 const tableName = 'JobRadar-test';
 
 /**
@@ -28,23 +27,19 @@ function logger() {
  * @param {string} request.method - HTTP method
  * @param {string} request.path - the path
  * @param {unknown} [request.body] - a JSON body
- * @param {string | null} [request.secret] - the x-api-key to present; null omits it
  * @param {ReturnType<typeof createMemoryTable>} [request.documents] - the table
  * @returns {Promise<{ status: number, body: any, headers: Record<string, string>, documents: ReturnType<typeof createMemoryTable> }>} the response
  */
-async function call({ method, path, body, secret = SECRET, documents = createMemoryTable() }) {
+async function call({ method, path, body, documents = createMemoryTable() }) {
   const response = await handleRequest(
     {
       rawPath: path,
       requestContext: { http: { method } },
-      headers: secret === null ? {} : { 'x-api-key': secret },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     },
     {
       documents,
       tableName,
-      secret: SECRET,
-      allowedOrigin: 'https://radar.example',
       now: FIXED_NOW,
       logger: logger(),
     },
@@ -57,42 +52,6 @@ async function call({ method, path, body, secret = SECRET, documents = createMem
     documents,
   };
 }
-
-describe('secretsMatch', () => {
-  it('accepts the right secret', () => {
-    expect(secretsMatch(SECRET, SECRET)).toBe(true);
-  });
-
-  it('rejects the wrong secret', () => {
-    expect(secretsMatch('wrong', SECRET)).toBe(false);
-  });
-
-  it('rejects a secret of a different length without throwing', () => {
-    // timingSafeEqual throws on a length mismatch, which would itself leak the
-    // length if it escaped.
-    expect(() => secretsMatch('short', SECRET)).not.toThrow();
-    expect(secretsMatch('short', SECRET)).toBe(false);
-    expect(secretsMatch(`${SECRET}x`, SECRET)).toBe(false);
-  });
-
-  it('rejects an empty presented value', () => {
-    expect(secretsMatch('', SECRET)).toBe(false);
-  });
-
-  it('compares a very long presented value without throwing or hanging', () => {
-    // The comparison is over two SHA-256 digests, so the presented length no
-    // longer reaches timingSafeEqual at all.
-    expect(secretsMatch('x'.repeat(100_000), SECRET)).toBe(false);
-  });
-
-  it('treats a secret that differs only in its last byte as wrong', () => {
-    expect(secretsMatch(`${SECRET.slice(0, -1)}X`, SECRET)).toBe(false);
-  });
-
-  it('does not accept a value that merely hashes alongside the real one', () => {
-    expect(secretsMatch(SECRET.toUpperCase(), SECRET)).toBe(false);
-  });
-});
 
 describe('postingIdFromPath', () => {
   it('reads the posting id, colon and all', () => {
@@ -111,52 +70,6 @@ describe('postingIdFromPath', () => {
 
   it('returns null for an undecodable id rather than throwing', () => {
     expect(postingIdFromPath('/saved/%E0%A4%A')).toBeNull();
-  });
-});
-
-describe('authentication', () => {
-  it('refuses a request with no key', async () => {
-    const response = await call({ method: 'GET', path: '/saved', secret: null });
-    expect(response.status).toBe(401);
-    expect(response.body).toEqual({ error: 'unauthorized' });
-  });
-
-  it('refuses a request with the wrong key', async () => {
-    expect((await call({ method: 'GET', path: '/saved', secret: 'nope' })).status).toBe(401);
-  });
-
-  it('never writes the presented key to the log', async () => {
-    const events = logger();
-    await handleRequest(
-      {
-        rawPath: '/saved',
-        requestContext: { http: { method: 'GET' } },
-        headers: { 'x-api-key': 'a-guessed-secret' },
-      },
-      {
-        documents: createMemoryTable(),
-        tableName,
-        secret: SECRET,
-        allowedOrigin: '*',
-        now: FIXED_NOW,
-        logger: events,
-      },
-    );
-
-    expect(JSON.stringify(events.events)).not.toContain('a-guessed-secret');
-    expect(events.events[0]).toMatchObject({ event: 'api.unauthorized', path: '/saved' });
-  });
-
-  it('refuses before touching DynamoDB', async () => {
-    const documents = createMemoryTable();
-    await call({ method: 'GET', path: '/saved', secret: null, documents });
-    expect(documents.calls.query).toBe(0);
-  });
-
-  it('answers a preflight without a key, since the browser cannot send one', async () => {
-    const response = await call({ method: 'OPTIONS', path: '/saved', secret: null });
-    expect(response.status).toBe(204);
-    expect(response.headers['access-control-allow-origin']).toBe('https://radar.example');
   });
 });
 
@@ -223,13 +136,11 @@ describe('PUT /saved/{id}', () => {
       {
         rawPath: '/saved/adzuna:1',
         requestContext: { http: { method: 'PUT' } },
-        headers: { 'x-api-key': SECRET },
         body: 'not json',
       },
       {
         documents: createMemoryTable(),
         tableName,
-        secret: SECRET,
         allowedOrigin: '*',
         now: FIXED_NOW,
         logger: logger(),
@@ -245,14 +156,12 @@ describe('PUT /saved/{id}', () => {
       {
         rawPath: '/saved/adzuna:1',
         requestContext: { http: { method: 'PUT' } },
-        headers: { 'x-api-key': SECRET },
         body: Buffer.from(JSON.stringify({ status: 'saved' })).toString('base64'),
         isBase64Encoded: true,
       },
       {
         documents: createMemoryTable(),
         tableName,
-        secret: SECRET,
         allowedOrigin: '*',
         now: FIXED_NOW,
         logger: logger(),
@@ -294,10 +203,14 @@ describe('routing', () => {
     expect((await call({ method: 'POST', path: '/saved/adzuna:1' })).status).toBe(405);
   });
 
-  it('sets the configured CORS origin on every answer', async () => {
-    for (const path of ['/saved', '/saved/adzuna:1', '/nope']) {
-      const response = await call({ method: 'GET', path });
-      expect(response.headers['access-control-allow-origin'], path).toBe('https://radar.example');
+  it('sends no CORS headers at all', async () => {
+    // Same-origin needs none, and their absence is what stops another site
+    // writing here: a cross-origin PUT carrying JSON always preflights, and a
+    // preflight with no allow-origin in the reply never becomes a request.
+    const { headers } = await call({ method: 'GET', path: '/api/saved' });
+
+    for (const name of Object.keys(headers)) {
+      expect(name.startsWith('access-control-')).toBe(false);
     }
   });
 });
@@ -370,13 +283,10 @@ describe('responses', () => {
       {
         rawPath: '/saved/greenhouse:8258587',
         requestContext: { http: { method: 'DELETE' } },
-        headers: { 'x-api-key': SECRET },
       },
       {
         documents: createMemoryTable(),
         tableName,
-        secret: SECRET,
-        allowedOrigin: 'https://radar.example',
         now: FIXED_NOW,
         logger: logger(),
       },
@@ -387,9 +297,87 @@ describe('responses', () => {
     expect(response.headers).not.toHaveProperty('content-type');
   });
 
-  it('caches the preflight but never the data', async () => {
-    const { headers } = await call({ method: 'OPTIONS', path: '/saved' });
-    expect(headers['access-control-max-age']).toBe('600');
+  it('never lets the saved state be cached', async () => {
+    const { headers } = await call({ method: 'GET', path: '/api/saved' });
     expect(headers['cache-control']).toBe('no-store');
+  });
+});
+
+describe('routePath', () => {
+  // CloudFront forwards the path it matched, so the /api/* behaviour delivers
+  // /api/saved rather than /saved. Getting this wrong means every request 404s
+  // once deployed while every test still passes.
+  const cases = [
+    ['/api/saved', '/saved'],
+    ['/api/saved/greenhouse:8258587', '/saved/greenhouse:8258587'],
+    ['/api', '/'],
+    ['/saved', '/saved'],
+    ['/saved/greenhouse:8258587', '/saved/greenhouse:8258587'],
+    ['/', '/'],
+  ];
+
+  for (const [given, expected] of cases) {
+    it(`maps ${given} to ${expected}`, () => {
+      expect(routePath(given)).toBe(expected);
+    });
+  }
+
+  it('does not strip a path that merely starts with the letters api', () => {
+    expect(routePath('/apidocs')).toBe('/apidocs');
+  });
+
+  it('strips only the first segment', () => {
+    expect(routePath('/api/api/saved')).toBe('/api/saved');
+  });
+});
+
+describe('requests as CloudFront delivers them', () => {
+  it('lists saved state at /api/saved', async () => {
+    const { status, body } = await call({ method: 'GET', path: '/api/saved' });
+    expect(status).toBe(200);
+    expect(body).toEqual({ saved: [] });
+  });
+
+  it('stores saved state at /api/saved/{id}', async () => {
+    const { status, body } = await call({
+      method: 'PUT',
+      path: '/api/saved/greenhouse%3A8258587',
+      body: { status: 'saved' },
+    });
+    expect(status).toBe(200);
+    expect(body.postingId).toBe('greenhouse:8258587');
+  });
+
+  it('clears saved state at /api/saved/{id}', async () => {
+    const { status } = await call({
+      method: 'DELETE',
+      path: '/api/saved/greenhouse%3A8258587',
+    });
+    expect(status).toBe(204);
+  });
+
+  it('still 404s an unknown path under the prefix', async () => {
+    const { status } = await call({ method: 'GET', path: '/api/nope' });
+    expect(status).toBe(404);
+  });
+
+  it('round-trips a save and a read through the prefixed paths', async () => {
+    const documents = createMemoryTable();
+    await call({
+      method: 'PUT',
+      path: '/api/saved/lever%3Aad208490-4052-4f91-a57e-433f2d1e484b',
+      body: { status: 'applied', note: 'referred by a friend' },
+      documents,
+    });
+    const { body } = await call({ method: 'GET', path: '/api/saved', documents });
+
+    expect(body.saved).toEqual([
+      {
+        postingId: 'lever:ad208490-4052-4f91-a57e-433f2d1e484b',
+        status: 'applied',
+        note: 'referred by a friend',
+        updatedAt: FIXED_NOW.toISOString(),
+      },
+    ]);
   });
 });

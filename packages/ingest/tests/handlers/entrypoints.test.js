@@ -15,7 +15,7 @@ import { mockClient } from 'aws-sdk-client-mock';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearCredentialCache } from '../../src/aws/params.js';
-import { resetClients } from '../../src/aws/clients.js';
+import { resetClients } from '../../src/aws/memoize.js';
 import { clearSourcesConfigCache } from '../../src/config/load-sources.js';
 
 /**
@@ -154,52 +154,49 @@ describe('publisher handler', () => {
 });
 
 describe('api handler', () => {
-  it('reads the shared secret from SSM rather than from an environment variable', async () => {
-    // A Lambda's environment variables are visible to anyone who can read the
-    // function's configuration; Parameter Store is where CLAUDE.md puts keys.
-    ssm.on(GetParametersCommand).resolves({
-      Parameters: [{ Name: '/job-radar/api-secret', Value: 'the-secret' }],
-    });
+  it('serves the saved list at the path CloudFront forwards', async () => {
     documents.on(QueryCommand).resolves({ Items: [] });
 
     const { handler } = await import('../../src/handlers/api.js');
     const response = await handler({
-      rawPath: '/saved',
+      rawPath: '/api/saved',
       requestContext: { http: { method: 'GET' } },
-      headers: { 'x-api-key': 'the-secret' },
     });
 
     expect(response.statusCode).toBe(200);
-    expect(ssm.commandCalls(GetParametersCommand)[0]?.args[0].input).toMatchObject({
-      Names: ['/job-radar/api-secret'],
-      WithDecryption: true,
-    });
+    expect(JSON.parse(response.body)).toEqual({ saved: [] });
   });
 
-  it('refuses a wrong key without reading the table', async () => {
-    ssm.on(GetParametersCommand).resolves({
-      Parameters: [{ Name: '/job-radar/api-secret', Value: 'the-secret' }],
-    });
+  it('reads no SSM parameter at all', async () => {
+    // The shared secret is gone: the Function URL is AWS_IAM and only this
+    // project's distribution may invoke it, so there is nothing to fetch and
+    // one less grant on the role.
     documents.on(QueryCommand).resolves({ Items: [] });
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     const { handler } = await import('../../src/handlers/api.js');
-    const response = await handler({
-      rawPath: '/saved',
-      requestContext: { http: { method: 'GET' } },
-      headers: { 'x-api-key': 'guessed' },
-    });
+    await handler({ rawPath: '/api/saved', requestContext: { http: { method: 'GET' } } });
 
-    expect(response.statusCode).toBe(401);
-    expect(documents.commandCalls(QueryCommand)).toHaveLength(0);
+    expect(ssm.commandCalls(GetParametersCommand)).toHaveLength(0);
   });
 
-  it('fails at cold start when the secret parameter is absent', async () => {
-    ssm.on(GetParametersCommand).resolves({ Parameters: [] });
+  it('queries only the single user partition', async () => {
+    documents.on(QueryCommand).resolves({ Items: [] });
+
+    const { handler } = await import('../../src/handlers/api.js');
+    await handler({ rawPath: '/api/saved', requestContext: { http: { method: 'GET' } } });
+
+    expect(documents.commandCalls(QueryCommand)[0]?.args[0].input).toMatchObject({
+      ExpressionAttributeValues: { ':pk': 'USER#me' },
+    });
+  });
+
+  it('fails when the table name is absent', async () => {
+    delete process.env.TABLE_NAME;
 
     const { handler } = await import('../../src/handlers/api.js');
     await expect(
-      handler({ rawPath: '/saved', requestContext: { http: { method: 'GET' } }, headers: {} }),
-    ).rejects.toThrow(/missing SSM parameter/);
+      handler({ rawPath: '/api/saved', requestContext: { http: { method: 'GET' } } }),
+    ).rejects.toThrow(/TABLE_NAME/);
+    expect(documents.commandCalls(QueryCommand)).toHaveLength(0);
   });
 });

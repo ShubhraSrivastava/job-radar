@@ -62,7 +62,7 @@ export { createLogger, runId } from './handlers/log.js';
 export { dispatch } from './handlers/dispatcher.js';
 export { processBatch, runSource } from './handlers/worker.js';
 export { publish, putDocument, readAllSkillCounts } from './handlers/publisher.js';
-export { handleRequest, postingIdFromPath, secretsMatch } from './handlers/api.js';
+export { handleRequest, postingIdFromPath, routePath } from './handlers/api.js';
 
 export { createMemoryBucket, createMemoryTable } from './local/memory-store.js';
 export { runIngest } from './local/run-ingest.js';

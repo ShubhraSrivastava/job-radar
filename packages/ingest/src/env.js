@@ -31,26 +31,16 @@ const dispatcherEnvSchema = envSchema.extend({
   QUEUE_URL: z.url(),
 });
 
-const apiEnvSchema = envSchema.extend({
-  ...tableEnv,
-  /** SSM parameter holding the shared secret the dashboard sends. */
-  API_SECRET_PARAM: z.string().min(1).default('/job-radar/api-secret'),
-  /**
-   * The dashboard's origin, for CORS.
-   *
-   * Required, with no default. It used to default to `*`, which is the wrong
-   * way round for a fail-safe: combined with a shared secret that a static site
-   * must ship in its bundle, `*` lets any page on the internet read and change
-   * the saved state. A missing origin should stop the deploy, not silently open
-   * the API to everyone.
-   */
-  ALLOWED_ORIGIN: z
-    .string()
-    .min(1)
-    .refine((origin) => origin !== '*', {
-      message: 'must name the dashboard origin, not "*"',
-    }),
-});
+/**
+ * The api needs only a table.
+ *
+ * It used to need an SSM parameter holding a shared secret and an allowed CORS
+ * origin. Both went when the Function URL moved behind CloudFront: the browser
+ * now calls `/api/*` on the dashboard's own origin, so there is no cross-origin
+ * request to allow, and the URL's `AWS_IAM` auth restricted to this
+ * distribution does the job the secret was pretending to do.
+ */
+const apiEnvSchema = envSchema.extend({ ...tableEnv });
 
 const publisherEnvSchema = envSchema.extend({
   ...tableEnv,

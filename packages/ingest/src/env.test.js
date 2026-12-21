@@ -72,24 +72,21 @@ describe('publisherEnv', () => {
 });
 
 describe('apiEnv', () => {
-  it('defaults the secret parameter', () => {
-    expect(
-      apiEnv({ TABLE_NAME: 'JobRadar', ALLOWED_ORIGIN: 'https://radar.example' }),
-    ).toMatchObject({
-      API_SECRET_PARAM: '/job-radar/api-secret',
-      ALLOWED_ORIGIN: 'https://radar.example',
-    });
+  it('needs only a table name', () => {
+    // The shared secret and the CORS origin both went when the Function URL
+    // moved behind CloudFront: the browser calls /api/* on the dashboard's own
+    // origin, and the URL's AWS_IAM auth does the job the secret pretended to.
+    expect(apiEnv({ TABLE_NAME: 'JobRadar' })).toEqual({ TABLE_NAME: 'JobRadar' });
   });
 
-  it('requires an explicit CORS origin rather than defaulting it open', () => {
-    expect(() => apiEnv({ TABLE_NAME: 'JobRadar' })).toThrow(/ALLOWED_ORIGIN/);
+  it('still refuses a missing table name', () => {
+    expect(() => apiEnv({})).toThrow(/TABLE_NAME/);
   });
 
-  it('refuses a wildcard origin', () => {
-    // `*` plus a secret the browser must carry means any site can use the API.
-    expect(() => apiEnv({ TABLE_NAME: 'JobRadar', ALLOWED_ORIGIN: '*' })).toThrow(
-      /not "\*"|ALLOWED_ORIGIN/,
-    );
+  it('no longer carries an allowed origin or a secret parameter', () => {
+    const env = apiEnv({ TABLE_NAME: 'JobRadar' });
+    expect(env).not.toHaveProperty('ALLOWED_ORIGIN');
+    expect(env).not.toHaveProperty('API_SECRET_PARAM');
   });
 });
 
