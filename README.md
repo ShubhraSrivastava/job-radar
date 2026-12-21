@@ -1,1 +1,154 @@
-# job-radar
+# Job Radar
+
+A personal job-market radar. Every day it pulls job postings from official APIs and
+public feeds, extracts the skills each one asks for, and turns that into a dashboard
+showing what the market actually wants — and where my own skills fall short of it.
+
+Built to run for about **$0/month** on AWS.
+
+> **Status: M0 (scaffold) complete.** The monorepo, toolchain and quality gates are in
+> place; the features below are being built one milestone at a time. See
+> [Milestones](#milestones) for exactly what works today.
+
+## Contents
+
+- [What it does](#what-it-does)
+- [Architecture](#architecture)
+- [Stack](#stack)
+- [Repo layout](#repo-layout)
+- [Getting started](#getting-started)
+- [Scripts](#scripts)
+- [Milestones](#milestones)
+- [Cost](#cost)
+- [Decisions and trade-offs](#decisions-and-trade-offs)
+- [Runbook](#runbook)
+
+## What it does
+
+A daily pipeline ingests postings from official sources into DynamoDB, publishes static
+JSON to S3, and a React dashboard reads it:
+
+- **Trends** — skill demand over time, top skills this week, sparklines.
+- **Postings** — a filterable table (skill, location, remote, seniority, company,
+  source, free text) with a detail drawer.
+- **Your gaps** — my own skills, held in `localStorage`, compared against market demand.
+- **Saved / applied / ignored** — per-posting state, the only feature that needs an API.
+- **Source health** — per-source last-updated time and status.
+
+Out of scope for now, but designed for: an LLM resume-to-JD matcher, Athena/Parquet
+history, notifications.
+
+## Architecture
+
+<!-- M7: architecture diagram goes here -->
+
+_Diagram pending (M7)._ In short: EventBridge Scheduler → Dispatcher Lambda → SQS
+(one message per source, DLQ after 3 tries) → Worker Lambdas (fetch, normalize, dedupe,
+extract skills) → DynamoDB → Publisher Lambda → static JSON in a versioned S3 bucket →
+CloudFront (OAC) → React app. A single API Lambda behind a Function URL handles saved
+state.
+
+Full design, including the DynamoDB key schema and the JSON contracts:
+**[DESIGN.md](./DESIGN.md)**. Working rules and conventions: **[CLAUDE.md](./CLAUDE.md)**.
+
+## Stack
+
+| Layer    | Choice                                                                                                 |
+| -------- | ------------------------------------------------------------------------------------------------------ |
+| Language | JavaScript (ESM), Node 22 — no TypeScript; JSDoc types + `// @ts-check`, zod at boundaries             |
+| Backend  | Lambda, EventBridge Scheduler, SQS (+DLQ), DynamoDB (on-demand, TTL), S3 (versioned), CloudFront (OAC) |
+| Frontend | React + Vite, Tailwind + shadcn/ui, visx, TanStack Query/Table                                         |
+| Infra    | AWS SAM (`infra/template.yaml`)                                                                        |
+| CI/CD    | GitHub Actions with OIDC                                                                               |
+| Tests    | Vitest, recorded fixtures, `aws-sdk-client-mock`, Playwright smoke test                                |
+
+## Repo layout
+
+```
+packages/core     schemas, skills dictionary, extractors, shared helpers
+packages/ingest   Lambda handlers, source adapters, local runner
+packages/web      React dashboard
+infra/            SAM template
+config/           sources.json (sources, queries, board tokens)
+```
+
+## Getting started
+
+Requires **Node 22.13+** and npm 10+.
+
+```bash
+npm install
+npm test
+npm run lint
+```
+
+Nothing here needs AWS credentials or network access: tests run against recorded
+fixtures and the dashboard runs on generated sample data until M6.
+
+## Scripts
+
+| Script                  | What it does                                    |
+| ----------------------- | ----------------------------------------------- |
+| `npm test`              | Run the full Vitest suite once                  |
+| `npm run test:watch`    | Watch mode                                      |
+| `npm run test:coverage` | Coverage report (text + lcov)                   |
+| `npm run lint`          | ESLint across the monorepo                      |
+| `npm run lint:fix`      | ESLint with autofix                             |
+| `npm run format`        | Prettier write                                  |
+| `npm run format:check`  | Prettier check (what CI runs)                   |
+| `npm run typecheck`     | `tsc --noEmit` over the JSDoc-annotated sources |
+
+## Milestones
+
+| #   | Milestone                                                         | Status  |
+| --- | ----------------------------------------------------------------- | ------- |
+| M0  | Scaffold: workspaces, ESLint, Prettier, Vitest, type checking     | ✅ Done |
+| M1  | Core: zod schemas, skills dictionary, `extractSkills` and helpers | ⬜ Next |
+| M2  | Adapters: Adzuna (India), Greenhouse, Lever                       | ⬜      |
+| M3  | Lambdas (dispatcher, worker, publisher, api) + local runner       | ⬜      |
+| M4  | Infra: SAM template, validated but not deployed                   | ⬜      |
+| M5  | Frontend on sample data                                           | ⬜      |
+| M6  | Deploy and connect to real data                                   | ⬜      |
+| M7  | Polish: CI, diagram, decisions, screenshots, runbook              | ⬜      |
+
+## Cost
+
+<!-- M7: per-resource cost breakdown -->
+
+_Detail pending (M7)._ The target is near-$0/month, treated as a design constraint
+rather than an afterthought: no VPC or NAT gateway, no API Gateway, no Athena, no
+always-on compute, DynamoDB on-demand with TTL (no PITR, no Streams, no GSIs),
+CloudWatch log retention of 7 days, reserved concurrency on worker Lambdas, and AWS
+Budgets alerts at $1 and $5.
+
+## Decisions and trade-offs
+
+<!-- M7: the full write-up -->
+
+_Full write-up pending (M7)._ The decisions worth recording so far:
+
+- **Static JSON instead of an API for reads.** The dashboard reads three files from
+  CloudFront rather than querying a backend. Filtering happens in the browser. This
+  removes API Gateway and most Lambda invocations from the read path. It stops scaling
+  somewhere around 20k postings — see Evolution in [DESIGN.md](./DESIGN.md).
+- **JavaScript with JSDoc rather than TypeScript.** Keeps the Lambda bundles and the
+  build free of a compile step while still type-checking in CI via `checkJs`.
+- **Official sources only.** Adzuna, Greenhouse and Lever publish real APIs. LinkedIn,
+  Indeed and Instahyre do not, and are never scraped.
+- **`maxNodeModuleJsDepth: 0` in `jsconfig.json`.** With `checkJs` on, TypeScript
+  type-checks untyped JavaScript it resolves out of `node_modules` as well as ours —
+  `@types/node` imports `punycode`, which produced 20+ errors from a dependency we do
+  not control. `exclude` does not help, because it filters root files rather than
+  resolved imports. This setting stops the descent into `node_modules` while leaving our
+  own sources fully checked (verified by planting a deliberate type error and watching
+  it fail).
+
+## Runbook
+
+<!-- M7: what to do when a source breaks, the DLQ fills, or data goes stale -->
+
+_Pending (M7)._
+
+## License
+
+MIT
