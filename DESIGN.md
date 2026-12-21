@@ -52,10 +52,56 @@ them, so adding a field stays backwards compatible and only a meaning change bum
 - Seniority is read from the title first and only falls back to the description's
   years-of-experience bar. Staff is never inferred from tenure — it is scope, not years.
 - Remote is true | false | null, and **hybrid reports false**: the "remote only" filter exists
-  to find roles with no office requirement. A `workMode: remote | hybrid | onsite` field is the
-  obvious extension if the three-way answer turns out to matter.
+  to find roles with no office requirement. `workMode: remote | hybrid | onsite | unknown` carries
+  the three-way answer alongside it, because Lever states it outright in `workplaceType`;
+  `remote` is that field flattened for filtering.
 - Salary figures are kept in the currency and period the posting quoted; they are never
   converted. "up to 45 LPA" becomes a max with a null min, not a point figure.
+
+## Adapters
+
+- One file per source under `packages/ingest/src/adapters/`, each exporting
+  `fetchPostings(config, deps)`. `deps` carries `fetchJson`, `waitTurn`, `now` and `logger`, so
+  tests never open a socket.
+- The return is `{ postings, stats }`, not a bare array. `stats` counts requests, items received,
+  items skipped (with a reason each) and duplicates, which is what `meta.json` needs to report a
+  source as ok, stale or failed.
+- A malformed item is skipped and counted; a malformed *envelope* throws. One bad record is a feed
+  quirk, a bad envelope means the API changed.
+- All three funnel through `normalize/posting.js`, so "normalized" means one thing: one id scheme,
+  one set of detectors over the same text, one zod gate.
+- Skills, seniority and work mode are read from the **full** description; the 4000-character cap
+  applies only to what is stored. The cap is about DynamoDB item size and must not decide what the
+  market is asking for — these adverts name the stack near the end.
+- Cities are canonicalised (Bangalore to Bengaluru; Gurgaon, Gurugram and Noida to Delhi NCR),
+  because the NCR is one job market under several municipal names. An unrecognised place yields
+  `city: null` rather than a guess.
+- Global boards are filtered to India in the adapter. An excluded posting is not a skipped one:
+  a Databricks role in Munich is fine, just not on this radar.
+- HTTP: per-attempt `AbortController` timeout, bounded retries with exponential backoff and full
+  jitter, `Retry-After` honoured over the computed delay, and a per-source minimum gap between
+  requests. Retried: network failures, 429, 5xx. Not retried: every other 4xx.
+- Credentials travel as Adzuna query parameters, so every URL is redacted before it reaches a log
+  or an error message.
+
+### What the APIs actually do (verified, not assumed)
+
+- **Adzuna** truncates `description` to 500 characters server-side with no way to ask for more, so
+  every Adzuna posting carries `descriptionTruncatedBySource: true` and this source under-reports
+  skills by construction. `salary_is_predicted` is the string `'1'` and marks an Adzuna estimate,
+  not quoted pay, so those figures are dropped. HTTP 410 means "Authorisation failed", not "gone".
+  Currency comes from the country queried, since the API sends none.
+- **Greenhouse** does not paginate: `page`, `per_page` and `limit` each returned all 152 jobs of a
+  live board. One request per board, with `content=true` — roughly 18x the bytes, and the only way
+  to get a description at all. `first_published` is the real posting date; `updated_at` moves on any
+  edit. Pay is not on the list endpoint: it lives in `pay_input_ranges` (in cents, often several
+  zone ranges) on the single-job endpoint, so Greenhouse postings have `salary: null` until one
+  request per job is worth making. `content` is escaped HTML and needs more than one unescape pass.
+- **Lever** returns a bare top-level array, which its docs omit, and pages properly with
+  `skip`/`limit`. `workplaceType` returns `onsite`, though the docs write `on-site`. `createdAt` is
+  undocumented but always present, in epoch milliseconds. `salaryRange` is structured, with an
+  `interval` such as `per-year-salary`; `one-time` yields no salary, because a fixed payment is not
+  a rate. The stack sits in the titled `lists`, not in `descriptionPlain`.
 
 ## Reliability
 - Per-source isolation: a failing source never blocks others; retries with backoff; DLQ alarm.

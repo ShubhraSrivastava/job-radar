@@ -6,9 +6,10 @@ showing what the market actually wants — and where my own skills fall short of
 
 Built to run for about **$0/month** on AWS.
 
-> **Status: M1 complete.** The shared core — schemas, a 116-skill dictionary and the
-> extractors — is built and tested; ingestion, infrastructure and the dashboard are still
-> to come. See [Milestones](#milestones) for exactly what works today.
+> **Status: M2 complete.** The shared core and the three source adapters are built and
+> tested against recorded fixtures; the Lambdas, infrastructure and dashboard are still to
+> come, so there is nothing to look at yet. See [Milestones](#milestones) for exactly what
+> works today.
 
 ## Contents
 
@@ -104,8 +105,8 @@ fixtures and the dashboard runs on generated sample data until M6.
 | --- | ----------------------------------------------------------------- | ------- |
 | M0  | Scaffold: workspaces, ESLint, Prettier, Vitest, type checking     | ✅ Done |
 | M1  | Core: zod schemas, skills dictionary, `extractSkills` and helpers | ✅ Done |
-| M2  | Adapters: Adzuna (India), Greenhouse, Lever                       | ⬜ Next |
-| M3  | Lambdas (dispatcher, worker, publisher, api) + local runner       | ⬜      |
+| M2  | Adapters: Adzuna (India), Greenhouse, Lever                       | ✅ Done |
+| M3  | Lambdas (dispatcher, worker, publisher, api) + local runner       | ⬜ Next |
 | M4  | Infra: SAM template, validated but not deployed                   | ⬜      |
 | M5  | Frontend on sample data                                           | ⬜      |
 | M6  | Deploy and connect to real data                                   | ⬜      |
@@ -142,6 +143,30 @@ _Full write-up pending (M7)._ The decisions worth recording so far:
   stops at sentence boundaries so "…with Express. Express yourself" cannot veto itself. The
   cost is a false negative on terse phrasings; the benefit is that trend lines measure
   demand rather than English.
+- **Adapters return `{ postings, stats }`, not an array.** A run has to be able to say what
+  it skipped and why, because `meta.json` reports each source as ok, stale or failed and a
+  silently short day looks identical to a healthy one. A malformed _item_ is skipped and
+  counted; a malformed _envelope_ throws, because that means the API changed.
+- **Skills are read from the full advert, the 4000-character cap only limits what is
+  stored.** Greenhouse adverts run past 14 000 characters of HTML and name the stack in the
+  requirements list near the end. Extracting from the truncated copy — which is what the
+  first version did — dropped exactly the skills the project exists to count. The cap is a
+  DynamoDB item-size decision and must not decide what the market is asking for.
+- **Adzuna postings are flagged as truncated at source.** Adzuna cuts descriptions to 500
+  characters server-side with no way to ask for more, so it reports fewer skills per posting
+  than the boards do. `descriptionTruncatedBySource` records that, so the dashboard can say
+  why rather than quietly under-counting one source.
+- **Predicted salaries are dropped.** Adzuna's `salary_is_predicted` marks a figure its own
+  model inferred from the advert text. Mixing those with pay an employer actually quoted
+  would make the salary figures uninterpretable.
+- **Cities are canonicalised, and unknown places stay unknown.** Bangalore folds into
+  Bengaluru; Gurgaon, Gurugram, Noida and New Delhi all fold into Delhi NCR, because that is
+  one job market under several municipal names. Anything unrecognised gets `city: null`: a
+  wrong city is worse than no city, since the dashboard filters on it.
+- **One request per Greenhouse board, with descriptions included.** `content=true` costs
+  roughly 18x the bytes, but the alternative is one request per job — 744 of them for
+  Databricks — and without it there is no description to read skills from. Greenhouse does
+  not paginate at all, which was verified rather than assumed.
 - **`maxNodeModuleJsDepth: 0` in `jsconfig.json`.** With `checkJs` on, TypeScript
   type-checks untyped JavaScript it resolves out of `node_modules` as well as ours —
   `@types/node` imports `punycode`, which produced 20+ errors from a dependency we do
