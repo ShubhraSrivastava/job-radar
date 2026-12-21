@@ -13,14 +13,18 @@ import globals from 'globals';
  */
 export default [
   {
+    // `**/` on each: a bare `dist/` in flat config matches only the repository
+    // root, so `infra/.aws-sam/` — where `sam build` puts 3 MB of bundled
+    // output — was being linted. That surfaced as 2589 errors in other people's
+    // minified code the first time a build ran.
     ignores: [
-      'node_modules/',
-      'dist/',
-      'build/',
-      'coverage/',
-      '.aws-sam/',
-      'test-results/',
-      'playwright-report/',
+      '**/node_modules/',
+      '**/dist/',
+      '**/build/',
+      '**/coverage/',
+      '**/.aws-sam/',
+      '**/test-results/',
+      '**/playwright-report/',
       'packages/web/public/sample/',
     ],
   },

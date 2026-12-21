@@ -3,7 +3,7 @@ node_modules/
 dist/
 build/
 coverage/
-.aws-sam/
+**/.aws-sam/
 test-results/
 playwright-report/
 packages/web/public/sample/
