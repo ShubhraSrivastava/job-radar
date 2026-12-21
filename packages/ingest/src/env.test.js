@@ -8,7 +8,6 @@ describe('workerEnv', () => {
   it('accepts a minimal environment and fills in the defaults', () => {
     expect(workerEnv({ TABLE_NAME: 'JobRadar' })).toEqual({
       TABLE_NAME: 'JobRadar',
-      AWS_REGION: 'ap-south-1',
       ADZUNA_PARAM_PREFIX: '/job-radar/adzuna',
     });
   });
@@ -73,10 +72,34 @@ describe('publisherEnv', () => {
 });
 
 describe('apiEnv', () => {
-  it('defaults the secret parameter and the CORS origin', () => {
-    expect(apiEnv({ TABLE_NAME: 'JobRadar' })).toMatchObject({
+  it('defaults the secret parameter', () => {
+    expect(
+      apiEnv({ TABLE_NAME: 'JobRadar', ALLOWED_ORIGIN: 'https://radar.example' }),
+    ).toMatchObject({
       API_SECRET_PARAM: '/job-radar/api-secret',
-      ALLOWED_ORIGIN: '*',
+      ALLOWED_ORIGIN: 'https://radar.example',
     });
+  });
+
+  it('requires an explicit CORS origin rather than defaulting it open', () => {
+    expect(() => apiEnv({ TABLE_NAME: 'JobRadar' })).toThrow(/ALLOWED_ORIGIN/);
+  });
+
+  it('refuses a wildcard origin', () => {
+    // `*` plus a secret the browser must carry means any site can use the API.
+    expect(() => apiEnv({ TABLE_NAME: 'JobRadar', ALLOWED_ORIGIN: '*' })).toThrow(
+      /not "\*"|ALLOWED_ORIGIN/,
+    );
+  });
+});
+
+describe('every environment', () => {
+  it('no longer declares AWS_REGION, which nothing read', () => {
+    // The SDK takes the region from the environment itself. Validating it here
+    // implied a control this code does not have.
+    expect(workerEnv({ TABLE_NAME: 'JobRadar' })).not.toHaveProperty('AWS_REGION');
+    expect(publisherEnv({ TABLE_NAME: 'JobRadar', BUCKET_NAME: 'b' })).not.toHaveProperty(
+      'AWS_REGION',
+    );
   });
 });

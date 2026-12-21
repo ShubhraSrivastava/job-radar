@@ -8,10 +8,13 @@ import { z } from 'zod';
  * Validated at the boundary like any other external input: a missing TABLE_NAME
  * should fail at cold start with a readable message, not halfway through a run
  * as `undefined` in a DynamoDB request.
+ *
+ * `AWS_REGION` is deliberately absent. It was declared here and read nowhere:
+ * the SDK picks the region out of the environment itself, so validating it
+ * implied a control this code does not have.
  */
 const envSchema = z.object({
   TABLE_NAME: z.string().min(1),
-  AWS_REGION: z.string().min(1).default('ap-south-1'),
 });
 
 const workerEnvSchema = envSchema.extend({
@@ -26,8 +29,21 @@ const dispatcherEnvSchema = envSchema.extend({
 const apiEnvSchema = envSchema.extend({
   /** SSM parameter holding the shared secret the dashboard sends. */
   API_SECRET_PARAM: z.string().min(1).default('/job-radar/api-secret'),
-  /** The dashboard's origin, for CORS. */
-  ALLOWED_ORIGIN: z.string().min(1).default('*'),
+  /**
+   * The dashboard's origin, for CORS.
+   *
+   * Required, with no default. It used to default to `*`, which is the wrong
+   * way round for a fail-safe: combined with a shared secret that a static site
+   * must ship in its bundle, `*` lets any page on the internet read and change
+   * the saved state. A missing origin should stop the deploy, not silently open
+   * the API to everyone.
+   */
+  ALLOWED_ORIGIN: z
+    .string()
+    .min(1)
+    .refine((origin) => origin !== '*', {
+      message: 'must name the dashboard origin, not "*"',
+    }),
 });
 
 const publisherEnvSchema = envSchema.extend({
