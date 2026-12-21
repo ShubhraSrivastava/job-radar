@@ -148,6 +148,28 @@ describe('extractSkills: guarded aliases in genuine use', () => {
   });
 });
 
+describe('extractSkills: GitHub, which is an alias of Git', () => {
+  it('counts a repository host as Git', () => {
+    expect(extractSkills('We host our code on GitHub.')).toContain('Git');
+    expect(extractSkills('Our repos live on GitLab.')).toContain('Git');
+  });
+
+  it('does not count GitHub Copilot as version control', () => {
+    // Found in a real Twilio advert: "AI coding assistants (GitHub Copilot,
+    // Anthropic Claude, or internal LLMs)" was being counted as Git experience.
+    expect(extractSkills('Experience with GitHub Copilot and other AI assistants.')).not.toContain(
+      'Git',
+    );
+    expect(
+      extractSkills('Drive adoption of GitHub Copilot, Anthropic Claude, or internal LLMs.'),
+    ).not.toContain('Git');
+  });
+
+  it('still recognises GitHub Actions as its own skill', () => {
+    expect(extractSkills('CI runs on GitHub Actions.')).toContain('GitHub Actions');
+  });
+});
+
 describe('extractSkills: edge cases', () => {
   it.each([
     ['null', null],

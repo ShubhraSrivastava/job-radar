@@ -20,7 +20,11 @@
       "category": "language",
       "aliases": ["typescript", "ts", "type script"]
     },
-    { "canonical": "Python", "category": "language", "aliases": ["python", "python3", "py3"] },
+    {
+      "canonical": "Python",
+      "category": "language",
+      "aliases": ["python", "python3", "py3"]
+    },
     {
       "canonical": "Java",
       "category": "language",
@@ -133,8 +137,16 @@
         }
       ]
     },
-    { "canonical": "Rust", "category": "language", "aliases": ["rust", "rust-lang", "rustlang"] },
-    { "canonical": "C#", "category": "language", "aliases": ["c#", "csharp", "c sharp"] },
+    {
+      "canonical": "Rust",
+      "category": "language",
+      "aliases": ["rust", "rust-lang", "rustlang"]
+    },
+    {
+      "canonical": "C#",
+      "category": "language",
+      "aliases": ["c#", "csharp", "c sharp"]
+    },
     {
       "canonical": ".NET",
       "category": "backend",
@@ -150,8 +162,16 @@
         "entity framework"
       ]
     },
-    { "canonical": "C++", "category": "language", "aliases": ["c++", "cpp", "c plus plus"] },
-    { "canonical": "Kotlin", "category": "language", "aliases": ["kotlin"] },
+    {
+      "canonical": "C++",
+      "category": "language",
+      "aliases": ["c++", "cpp", "c plus plus"]
+    },
+    {
+      "canonical": "Kotlin",
+      "category": "language",
+      "aliases": ["kotlin"]
+    },
     {
       "canonical": "Swift",
       "category": "language",
@@ -234,27 +254,46 @@
         }
       ]
     },
-    { "canonical": "PHP", "category": "language", "aliases": ["php", "php8"] },
+    {
+      "canonical": "PHP",
+      "category": "language",
+      "aliases": ["php", "php8"]
+    },
     {
       "canonical": "Ruby",
       "category": "language",
       "aliases": ["ruby", "ruby on rails", "rails", "ror"]
     },
-    { "canonical": "Scala", "category": "language", "aliases": ["scala"] },
-    { "canonical": "Elixir", "category": "language", "aliases": ["elixir", "phoenix framework"] },
-    { "canonical": "SQL", "category": "language", "aliases": ["sql", "ansi sql"] },
+    {
+      "canonical": "Scala",
+      "category": "language",
+      "aliases": ["scala"]
+    },
+    {
+      "canonical": "Elixir",
+      "category": "language",
+      "aliases": ["elixir", "phoenix framework"]
+    },
+    {
+      "canonical": "SQL",
+      "category": "language",
+      "aliases": ["sql", "ansi sql"]
+    },
     {
       "canonical": "Bash",
       "category": "language",
       "aliases": ["bash", "shell scripting", "shell scripts", "zsh"]
     },
-
     {
       "canonical": "React",
       "category": "frontend",
       "aliases": ["react", "react.js", "reactjs", "react js"]
     },
-    { "canonical": "Next.js", "category": "frontend", "aliases": ["next.js", "nextjs", "next js"] },
+    {
+      "canonical": "Next.js",
+      "category": "frontend",
+      "aliases": ["next.js", "nextjs", "next js"]
+    },
     {
       "canonical": "Redux",
       "category": "frontend",
@@ -275,7 +314,11 @@
       "category": "frontend",
       "aliases": ["svelte", "sveltekit", "svelte kit"]
     },
-    { "canonical": "HTML", "category": "frontend", "aliases": ["html", "html5", "semantic html"] },
+    {
+      "canonical": "HTML",
+      "category": "frontend",
+      "aliases": ["html", "html5", "semantic html"]
+    },
     {
       "canonical": "CSS",
       "category": "frontend",
@@ -286,20 +329,51 @@
       "category": "frontend",
       "aliases": ["tailwind", "tailwindcss", "tailwind css"]
     },
-    { "canonical": "Webpack", "category": "frontend", "aliases": ["webpack"] },
-    { "canonical": "Vite", "category": "frontend", "aliases": ["vite"] },
-    { "canonical": "React Native", "category": "frontend", "aliases": ["react native"] },
+    {
+      "canonical": "Webpack",
+      "category": "frontend",
+      "aliases": ["webpack"]
+    },
+    {
+      "canonical": "Vite",
+      "category": "frontend",
+      "aliases": ["vite"]
+    },
+    {
+      "canonical": "React Native",
+      "category": "frontend",
+      "aliases": ["react native"]
+    },
     {
       "canonical": "Accessibility",
       "category": "frontend",
       "aliases": ["accessibility", "a11y", "wcag", "aria", "screen reader"]
     },
-    { "canonical": "Jest", "category": "frontend", "aliases": ["jest"] },
-    { "canonical": "Vitest", "category": "frontend", "aliases": ["vitest"] },
-    { "canonical": "Cypress", "category": "frontend", "aliases": ["cypress"] },
-    { "canonical": "Playwright", "category": "frontend", "aliases": ["playwright"] },
-    { "canonical": "Storybook", "category": "frontend", "aliases": ["storybook"] },
-
+    {
+      "canonical": "Jest",
+      "category": "frontend",
+      "aliases": ["jest"]
+    },
+    {
+      "canonical": "Vitest",
+      "category": "frontend",
+      "aliases": ["vitest"]
+    },
+    {
+      "canonical": "Cypress",
+      "category": "frontend",
+      "aliases": ["cypress"]
+    },
+    {
+      "canonical": "Playwright",
+      "category": "frontend",
+      "aliases": ["playwright"]
+    },
+    {
+      "canonical": "Storybook",
+      "category": "frontend",
+      "aliases": ["storybook"]
+    },
     {
       "canonical": "Node.js",
       "category": "backend",
@@ -460,8 +534,16 @@
         }
       ]
     },
-    { "canonical": "NestJS", "category": "backend", "aliases": ["nestjs", "nest.js", "nest js"] },
-    { "canonical": "Fastify", "category": "backend", "aliases": ["fastify"] },
+    {
+      "canonical": "NestJS",
+      "category": "backend",
+      "aliases": ["nestjs", "nest.js", "nest js"]
+    },
+    {
+      "canonical": "Fastify",
+      "category": "backend",
+      "aliases": ["fastify"]
+    },
     {
       "canonical": "Spring Boot",
       "category": "backend",
@@ -472,8 +554,16 @@
       "category": "backend",
       "aliases": ["django", "django rest framework", "drf"]
     },
-    { "canonical": "FastAPI", "category": "backend", "aliases": ["fastapi", "fast api"] },
-    { "canonical": "Flask", "category": "backend", "aliases": ["flask"] },
+    {
+      "canonical": "FastAPI",
+      "category": "backend",
+      "aliases": ["fastapi", "fast api"]
+    },
+    {
+      "canonical": "Flask",
+      "category": "backend",
+      "aliases": ["flask"]
+    },
     {
       "canonical": "REST",
       "category": "backend",
@@ -566,8 +656,11 @@
       "category": "backend",
       "aliases": ["serverless", "serverless framework", "faas"]
     },
-
-    { "canonical": "AWS", "category": "cloud", "aliases": ["aws", "amazon web services"] },
+    {
+      "canonical": "AWS",
+      "category": "cloud",
+      "aliases": ["aws", "amazon web services"]
+    },
     {
       "canonical": "Lambda",
       "category": "cloud",
@@ -592,23 +685,51 @@
       "category": "cloud",
       "aliases": ["dynamodb", "dynamo db", "dynamo"]
     },
-    { "canonical": "S3", "category": "cloud", "aliases": ["s3", "amazon s3", "aws s3"] },
-    { "canonical": "SQS", "category": "cloud", "aliases": ["sqs", "simple queue service"] },
-    { "canonical": "SNS", "category": "cloud", "aliases": ["sns", "simple notification service"] },
+    {
+      "canonical": "S3",
+      "category": "cloud",
+      "aliases": ["s3", "amazon s3", "aws s3"]
+    },
+    {
+      "canonical": "SQS",
+      "category": "cloud",
+      "aliases": ["sqs", "simple queue service"]
+    },
+    {
+      "canonical": "SNS",
+      "category": "cloud",
+      "aliases": ["sns", "simple notification service"]
+    },
     {
       "canonical": "EventBridge",
       "category": "cloud",
       "aliases": ["eventbridge", "event bridge", "cloudwatch events"]
     },
-    { "canonical": "API Gateway", "category": "cloud", "aliases": ["api gateway", "apigateway"] },
+    {
+      "canonical": "API Gateway",
+      "category": "cloud",
+      "aliases": ["api gateway", "apigateway"]
+    },
     {
       "canonical": "ECS",
       "category": "cloud",
       "aliases": ["ecs", "elastic container service", "fargate"]
     },
-    { "canonical": "EKS", "category": "cloud", "aliases": ["eks", "elastic kubernetes service"] },
-    { "canonical": "EC2", "category": "cloud", "aliases": ["ec2", "elastic compute cloud"] },
-    { "canonical": "CloudFront", "category": "cloud", "aliases": ["cloudfront", "cloud front"] },
+    {
+      "canonical": "EKS",
+      "category": "cloud",
+      "aliases": ["eks", "elastic kubernetes service"]
+    },
+    {
+      "canonical": "EC2",
+      "category": "cloud",
+      "aliases": ["ec2", "elastic compute cloud"]
+    },
+    {
+      "canonical": "CloudFront",
+      "category": "cloud",
+      "aliases": ["cloudfront", "cloud front"]
+    },
     {
       "canonical": "CloudFormation",
       "category": "cloud",
@@ -619,8 +740,16 @@
       "category": "cloud",
       "aliases": ["cdk", "aws cdk", "cloud development kit"]
     },
-    { "canonical": "Terraform", "category": "cloud", "aliases": ["terraform", "hcl", "opentofu"] },
-    { "canonical": "Pulumi", "category": "cloud", "aliases": ["pulumi"] },
+    {
+      "canonical": "Terraform",
+      "category": "cloud",
+      "aliases": ["terraform", "hcl", "opentofu"]
+    },
+    {
+      "canonical": "Pulumi",
+      "category": "cloud",
+      "aliases": ["pulumi"]
+    },
     {
       "canonical": "Azure",
       "category": "cloud",
@@ -636,27 +765,46 @@
       "category": "cloud",
       "aliases": ["cloudflare", "cloudflare workers"]
     },
-
     {
       "canonical": "PostgreSQL",
       "category": "data",
       "aliases": ["postgresql", "postgres", "psql", "aurora postgres"]
     },
-    { "canonical": "MySQL", "category": "data", "aliases": ["mysql", "mariadb", "aurora mysql"] },
+    {
+      "canonical": "MySQL",
+      "category": "data",
+      "aliases": ["mysql", "mariadb", "aurora mysql"]
+    },
     {
       "canonical": "MongoDB",
       "category": "data",
       "aliases": ["mongodb", "mongo db", "mongo", "mongoose"]
     },
-    { "canonical": "Redis", "category": "data", "aliases": ["redis", "elasticache", "valkey"] },
+    {
+      "canonical": "Redis",
+      "category": "data",
+      "aliases": ["redis", "elasticache", "valkey"]
+    },
     {
       "canonical": "Elasticsearch",
       "category": "data",
       "aliases": ["elasticsearch", "elastic search", "opensearch", "elk stack", "elk"]
     },
-    { "canonical": "Kafka", "category": "data", "aliases": ["kafka", "apache kafka", "msk"] },
-    { "canonical": "RabbitMQ", "category": "data", "aliases": ["rabbitmq", "rabbit mq", "amqp"] },
-    { "canonical": "Snowflake", "category": "data", "aliases": ["snowflake"] },
+    {
+      "canonical": "Kafka",
+      "category": "data",
+      "aliases": ["kafka", "apache kafka", "msk"]
+    },
+    {
+      "canonical": "RabbitMQ",
+      "category": "data",
+      "aliases": ["rabbitmq", "rabbit mq", "amqp"]
+    },
+    {
+      "canonical": "Snowflake",
+      "category": "data",
+      "aliases": ["snowflake"]
+    },
     {
       "canonical": "Spark",
       "category": "data",
@@ -667,7 +815,11 @@
       "category": "data",
       "aliases": ["airflow", "apache airflow", "dags"]
     },
-    { "canonical": "dbt", "category": "data", "aliases": ["dbt", "data build tool"] },
+    {
+      "canonical": "dbt",
+      "category": "data",
+      "aliases": ["dbt", "data build tool"]
+    },
     {
       "canonical": "ETL",
       "category": "data",
@@ -678,7 +830,6 @@
       "category": "data",
       "aliases": ["data modeling", "data modelling", "schema design", "database design"]
     },
-
     {
       "canonical": "Docker",
       "category": "devops",
@@ -713,16 +864,44 @@
       "category": "devops",
       "aliases": ["github actions", "gh actions"]
     },
-    { "canonical": "GitLab CI", "category": "devops", "aliases": ["gitlab ci"] },
-    { "canonical": "Jenkins", "category": "devops", "aliases": ["jenkins"] },
+    {
+      "canonical": "GitLab CI",
+      "category": "devops",
+      "aliases": ["gitlab ci"]
+    },
+    {
+      "canonical": "Jenkins",
+      "category": "devops",
+      "aliases": ["jenkins"]
+    },
     {
       "canonical": "Git",
       "category": "devops",
-      "aliases": ["git", "github", "gitlab", "bitbucket", "version control"]
+      "aliases": ["git", "gitlab", "bitbucket", "version control"],
+      "guarded": [
+        {
+          "alias": "github",
+          "requiredAfter": [],
+          "requiredBefore": [],
+          "deniedAfter": ["copilot"]
+        }
+      ]
     },
-    { "canonical": "Datadog", "category": "devops", "aliases": ["datadog", "data dog"] },
-    { "canonical": "Prometheus", "category": "devops", "aliases": ["prometheus", "promql"] },
-    { "canonical": "Grafana", "category": "devops", "aliases": ["grafana"] },
+    {
+      "canonical": "Datadog",
+      "category": "devops",
+      "aliases": ["datadog", "data dog"]
+    },
+    {
+      "canonical": "Prometheus",
+      "category": "devops",
+      "aliases": ["prometheus", "promql"]
+    },
+    {
+      "canonical": "Grafana",
+      "category": "devops",
+      "aliases": ["grafana"]
+    },
     {
       "canonical": "Observability",
       "category": "devops",
@@ -740,15 +919,26 @@
       "category": "devops",
       "aliases": ["linux", "unix", "ubuntu", "debian"]
     },
-    { "canonical": "Nginx", "category": "devops", "aliases": ["nginx", "reverse proxy"] },
-
+    {
+      "canonical": "Nginx",
+      "category": "devops",
+      "aliases": ["nginx", "reverse proxy"]
+    },
     {
       "canonical": "LLM",
       "category": "ai",
       "aliases": ["llm", "llms", "large language model", "large language models"]
     },
-    { "canonical": "GenAI", "category": "ai", "aliases": ["genai", "gen ai", "generative ai"] },
-    { "canonical": "RAG", "category": "ai", "aliases": ["rag", "retrieval augmented generation"] },
+    {
+      "canonical": "GenAI",
+      "category": "ai",
+      "aliases": ["genai", "gen ai", "generative ai"]
+    },
+    {
+      "canonical": "RAG",
+      "category": "ai",
+      "aliases": ["rag", "retrieval augmented generation"]
+    },
     {
       "canonical": "Prompt Engineering",
       "category": "ai",
@@ -810,7 +1000,11 @@
       "category": "ai",
       "aliases": ["openai", "open ai", "gpt-4", "gpt-5", "chatgpt"]
     },
-    { "canonical": "Anthropic", "category": "ai", "aliases": ["anthropic", "claude api"] },
+    {
+      "canonical": "Anthropic",
+      "category": "ai",
+      "aliases": ["anthropic", "claude api"]
+    },
     {
       "canonical": "Vector Database",
       "category": "ai",
@@ -844,7 +1038,6 @@
         "scikit learn"
       ]
     },
-
     {
       "canonical": "System Design",
       "category": "practice",
