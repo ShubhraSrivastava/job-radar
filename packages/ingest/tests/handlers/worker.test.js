@@ -368,3 +368,62 @@ describe('processBatch: partial failure', () => {
     ).resolves.toEqual({ batchItemFailures: [], results: [] });
   });
 });
+
+/**
+ * Standard worker dependencies for a batch that should never reach a source.
+ *
+ * @param {object} overrides - what to replace
+ * @param {ReturnType<typeof createMemoryTable>} overrides.documents - the table
+ * @param {any} [overrides.fetchJson] - the JSON client
+ * @returns {any} the dependencies
+ */
+function deps({ documents, fetchJson }) {
+  return {
+    config: greenhouseConfig(),
+    documents,
+    ssm: ssmThatMustNotBeCalled(),
+    tableName,
+    paramPrefix,
+    now: FIXED_NOW,
+    logger: logger(),
+    ...(fetchJson ? { fetchJson } : {}),
+  };
+}
+
+describe('processBatch: message validation', () => {
+  // `{"source": null}` used to become the string "null", run the whole failure
+  // path, and leave a permanent SOURCE#null row behind.
+  const badBodies = [
+    ['a null source', JSON.stringify({ source: null })],
+    ['a numeric source', JSON.stringify({ source: 123 })],
+    ['no source at all', JSON.stringify({})],
+    ['an uppercase slug', JSON.stringify({ source: 'Adzuna' })],
+    ['a nested object', JSON.stringify({ source: { name: 'adzuna' } })],
+    ['not JSON', 'not json at all'],
+  ];
+
+  for (const [what, body] of badBodies) {
+    it(`reports ${what} as failed`, async () => {
+      const documents = createMemoryTable();
+      const { batchItemFailures } = await processBatch(
+        { Records: [{ messageId: 'm1', body }] },
+        deps({ documents }),
+      );
+      expect(batchItemFailures).toEqual([{ itemIdentifier: 'm1' }]);
+    });
+
+    it(`writes no state for ${what}`, async () => {
+      const documents = createMemoryTable();
+      await processBatch({ Records: [{ messageId: 'm1', body }] }, deps({ documents }));
+      // Nothing at all, and in particular no SOURCE#null row.
+      expect([...documents.items.keys()]).toHaveLength(0);
+    });
+
+    it(`does not fetch anything for ${what}`, async () => {
+      const documents = createMemoryTable();
+      const fetchJson = stubFetchJson([]);
+      await processBatch({ Records: [{ messageId: 'm1', body }] }, deps({ documents, fetchJson }));
+      expect(fetchJson.calls).toHaveLength(0);
+    });
+  }
+});

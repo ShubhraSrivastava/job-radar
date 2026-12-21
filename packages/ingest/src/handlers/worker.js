@@ -1,5 +1,8 @@
 // @ts-check
 
+import { sourceSlugSchema } from '@job-radar/core';
+import { z } from 'zod';
+
 import { adapterFor } from '../adapters/index.js';
 import { createDocumentClient, createSsmClient } from '../aws/clients.js';
 import { adzunaCredentials } from '../aws/params.js';
@@ -131,6 +134,16 @@ export async function runSource(source, deps) {
  */
 
 /**
+ * What the dispatcher puts in an SQS message.
+ *
+ * A queue is an external boundary even when we own both ends: a replay from the
+ * DLQ, a hand-written test message or a future change to the dispatcher all
+ * arrive here. Without this, `{"source": null}` became the string "null", ran
+ * the full failure path and left a permanent `SOURCE#null` row in the table.
+ */
+const messageSchema = z.object({ source: sourceSlugSchema });
+
+/**
  * Handle one SQS batch, reporting per-message failures.
  *
  * @param {{ Records: SqsRecord[] }} event - the SQS event
@@ -155,11 +168,13 @@ export async function processBatch(event, deps) {
     /** @type {string} */
     let source;
     try {
-      source = String(JSON.parse(record.body).source);
+      source = messageSchema.parse(JSON.parse(record.body)).source;
     } catch (error) {
-      // An unparseable body will never parse. Retrying it would burn all three
-      // attempts and then sit in the DLQ either way, so send it straight there
-      // by reporting it as failed without re-fetching anything.
+      // A body that will not parse, or that does not name a source, will never
+      // do so on a retry. Burning all three attempts would land it in the DLQ
+      // anyway, so send it straight there by reporting it as failed without
+      // re-fetching anything — and, importantly, without writing any state for
+      // a source name we do not actually recognise.
       deps.logger.error({
         event: 'worker.bad_message',
         messageId: record.messageId,
