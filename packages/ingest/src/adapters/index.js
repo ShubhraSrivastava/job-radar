@@ -20,10 +20,21 @@ export const ADAPTERS = /** @type {const} */ ({
 /** @typedef {keyof typeof ADAPTERS} SourceSlug */
 
 /**
+ * The shape every adapter shares.
+ *
+ * `config` is deliberately loose. The worker picks an adapter from a string at
+ * run time, so which config type applies is not knowable statically; the
+ * discriminated union in `sources-schema.js` is what guarantees the right shape
+ * reaches the right adapter, and each adapter's own JSDoc names what it expects.
+ *
+ * @typedef {(config: any, deps: any) => Promise<import('./adzuna.js').FetchResult>} Adapter
+ */
+
+/**
  * The adapter for a source.
  *
  * @param {string} source - the source slug
- * @returns {(typeof ADAPTERS)[SourceSlug]} the adapter's fetch function
+ * @returns {Adapter} the adapter's fetch function
  * @throws {Error} when no adapter is registered for that slug
  */
 export function adapterFor(source) {

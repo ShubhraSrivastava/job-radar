@@ -64,3 +64,8 @@ export { SALARY_PERIODS, normalizeSalary, parseSalaryText } from './detect/salar
 /** @typedef {import('./detect/seniority.js').Seniority} Seniority */
 /** @typedef {import('./skills/dictionary.js').CompiledDictionary} CompiledDictionary */
 /** @typedef {import('./skills/dictionary.js').SkillsDictionary} SkillsDictionary */
+/** @typedef {import('./schemas/documents.js').PostingsDocument} PostingsDocument */
+/** @typedef {import('./schemas/documents.js').TrendsDocument} TrendsDocument */
+/** @typedef {import('./schemas/documents.js').MetaDocument} MetaDocument */
+/** @typedef {import('./schemas/documents.js').SourceStatus} SourceStatus */
+/** @typedef {import('./schemas/documents.js').SavedState} SavedState */
