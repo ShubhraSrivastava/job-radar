@@ -15,6 +15,7 @@ export {
   MAX_PUBLISHED_DESCRIPTION_LENGTH,
   instantSchema,
   postingId,
+  postingIdSchema,
   postingSchema,
   publishedPostingSchema,
   salarySchema,

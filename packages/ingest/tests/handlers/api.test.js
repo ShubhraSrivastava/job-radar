@@ -78,6 +78,20 @@ describe('secretsMatch', () => {
   it('rejects an empty presented value', () => {
     expect(secretsMatch('', SECRET)).toBe(false);
   });
+
+  it('compares a very long presented value without throwing or hanging', () => {
+    // The comparison is over two SHA-256 digests, so the presented length no
+    // longer reaches timingSafeEqual at all.
+    expect(secretsMatch('x'.repeat(100_000), SECRET)).toBe(false);
+  });
+
+  it('treats a secret that differs only in its last byte as wrong', () => {
+    expect(secretsMatch(`${SECRET.slice(0, -1)}X`, SECRET)).toBe(false);
+  });
+
+  it('does not accept a value that merely hashes alongside the real one', () => {
+    expect(secretsMatch(SECRET.toUpperCase(), SECRET)).toBe(false);
+  });
 });
 
 describe('postingIdFromPath', () => {
@@ -285,5 +299,97 @@ describe('routing', () => {
       const response = await call({ method: 'GET', path });
       expect(response.headers['access-control-allow-origin'], path).toBe('https://radar.example');
     }
+  });
+});
+
+describe('posting id validation', () => {
+  // Every case here was accepted with HTTP 200 before the id was validated, and
+  // each one was written straight into the user's partition as a sort key.
+  const rejected = [
+    ['a path-shaped id', '../../etc/passwd'],
+    ['five thousand characters', 'A'.repeat(5000)],
+    ['a single space', ' '],
+    ['no source prefix', '12345'],
+    ['an empty external id', 'greenhouse:'],
+    ['an uppercase source', 'Greenhouse:12345'],
+    ['a newline', 'greenhouse:12\n345'],
+  ];
+
+  for (const [what, id] of rejected) {
+    it(`rejects ${what} with a 400`, async () => {
+      const { status } = await call({
+        method: 'PUT',
+        path: `/saved/${encodeURIComponent(id)}`,
+        body: { status: 'saved' },
+      });
+      expect(status).toBe(400);
+    });
+
+    it(`writes nothing for ${what}`, async () => {
+      const { documents } = await call({
+        method: 'PUT',
+        path: `/saved/${encodeURIComponent(id)}`,
+        body: { status: 'saved' },
+      });
+      expect([...documents.items.keys()]).toHaveLength(0);
+    });
+  }
+
+  const accepted = [
+    ['an Adzuna numeric id', 'adzuna:4812993110'],
+    ['a Greenhouse numeric id', 'greenhouse:8258587'],
+    ['a Lever UUID', 'lever:ad208490-4052-4f91-a57e-433f2d1e484b'],
+  ];
+
+  for (const [what, id] of accepted) {
+    it(`accepts ${what}, which is what the live sources emit`, async () => {
+      const { status, body } = await call({
+        method: 'PUT',
+        path: `/saved/${encodeURIComponent(id)}`,
+        body: { status: 'saved' },
+      });
+      expect(status).toBe(200);
+      expect(body.postingId).toBe(id);
+    });
+  }
+
+  it('still 404s a path that is not under /saved/', async () => {
+    const { status } = await call({ method: 'PUT', path: '/nope', body: { status: 'saved' } });
+    expect(status).toBe(404);
+  });
+
+  it('rejects a bad id on DELETE too, not only on PUT', async () => {
+    const { status } = await call({ method: 'DELETE', path: '/saved/not-an-id' });
+    expect(status).toBe(400);
+  });
+});
+
+describe('responses', () => {
+  it('sends no body with a 204, because 204 means no content', async () => {
+    const response = await handleRequest(
+      {
+        rawPath: '/saved/greenhouse:8258587',
+        requestContext: { http: { method: 'DELETE' } },
+        headers: { 'x-api-key': SECRET },
+      },
+      {
+        documents: createMemoryTable(),
+        tableName,
+        secret: SECRET,
+        allowedOrigin: 'https://radar.example',
+        now: FIXED_NOW,
+        logger: logger(),
+      },
+    );
+
+    expect(response.statusCode).toBe(204);
+    expect(response.body).toBe('');
+    expect(response.headers).not.toHaveProperty('content-type');
+  });
+
+  it('caches the preflight but never the data', async () => {
+    const { headers } = await call({ method: 'OPTIONS', path: '/saved' });
+    expect(headers['access-control-max-age']).toBe('600');
+    expect(headers['cache-control']).toBe('no-store');
   });
 });

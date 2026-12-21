@@ -26,6 +26,26 @@ export const sourceSlugSchema = z
   .string()
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'source must be a lowercase slug');
 
+/**
+ * A posting id: `<source slug>:<the source's own identifier>`.
+ *
+ * Bounded and shape-checked because this arrives from the browser in a URL path
+ * and ends up in a DynamoDB sort key. Without it, `PUT /saved/<anything>` writes
+ * `SAVED#<anything>` — a path-shaped id, five thousand characters, or a single
+ * space — into the user's partition, and nothing downstream ever notices.
+ *
+ * The external part allows what the three live sources actually emit: Adzuna and
+ * Greenhouse numeric ids, Lever UUIDs. It is deliberately a little wider than
+ * that, so a fourth source does not need a schema change, and nowhere near wide
+ * enough to accept arbitrary input.
+ */
+export const postingIdSchema = z
+  .string()
+  .regex(
+    /^[a-z0-9]+(?:-[a-z0-9]+)*:[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$/,
+    'posting id must be <source>:<externalId>',
+  );
+
 /** Pay, as quoted by the posting. Figures are never converted between periods. */
 export const salarySchema = z.object({
   min: z.number().positive().nullable(),

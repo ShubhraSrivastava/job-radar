@@ -1,8 +1,8 @@
 // @ts-check
 
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
-import { SAVED_STATUSES } from '@job-radar/core';
+import { SAVED_STATUSES, postingIdSchema } from '@job-radar/core';
 import { z } from 'zod';
 
 import { createDocumentClient, createSsmClient } from '../aws/clients.js';
@@ -38,15 +38,13 @@ const putBodySchema = z.object({
  * @returns {boolean} true when they match
  */
 export function secretsMatch(a, b) {
-  const left = Buffer.from(a, 'utf8');
-  const right = Buffer.from(b, 'utf8');
-  // timingSafeEqual throws on a length mismatch, which would itself leak the
-  // length, so compare against a fixed-size digest-like padding instead.
-  if (left.length !== right.length) {
-    // Still do a comparison of equal length so the failure takes similar time.
-    timingSafeEqual(left, left);
-    return false;
-  }
+  // Hashed first so the comparison is over two 32-byte buffers whatever the
+  // inputs were. timingSafeEqual throws on a length mismatch, and the previous
+  // version handled that by comparing the presented value against itself — which
+  // still took time proportional to what the caller sent, so it leaked exactly
+  // the thing the branch existed to hide. Digests have no such branch.
+  const left = createHash('sha256').update(a, 'utf8').digest();
+  const right = createHash('sha256').update(b, 'utf8').digest();
   return timingSafeEqual(left, right);
 }
 
@@ -59,15 +57,26 @@ export function secretsMatch(a, b) {
  * @returns {{ statusCode: number, headers: Record<string, string>, body: string }} the response
  */
 function json(status, body, allowedOrigin) {
+  /** @type {Record<string, string>} */
+  const headers = {
+    'access-control-allow-origin': allowedOrigin,
+    'access-control-allow-methods': 'GET,PUT,DELETE,OPTIONS',
+    'access-control-allow-headers': 'content-type,x-api-key',
+    // The preflight is cacheable; the data behind it is not.
+    'access-control-max-age': '600',
+    'cache-control': 'no-store',
+  };
+
+  // 204 means no content, so it gets neither a body nor a content-type. The
+  // previous version sent the four bytes `null` with `application/json`, which
+  // browsers ignore and proxies are entitled not to.
+  if (status === 204) {
+    return { statusCode: 204, headers, body: '' };
+  }
+
   return {
     statusCode: status,
-    headers: {
-      'content-type': 'application/json',
-      'access-control-allow-origin': allowedOrigin,
-      'access-control-allow-methods': 'GET,PUT,DELETE,OPTIONS',
-      'access-control-allow-headers': 'content-type,x-api-key',
-      'cache-control': 'no-store',
-    },
+    headers: { ...headers, 'content-type': 'application/json' },
     body: JSON.stringify(body),
   };
 }
@@ -93,11 +102,17 @@ export function postingIdFromPath(path) {
     return null;
   }
   // Posting ids contain a colon and arrive percent-encoded from a browser.
+  /** @type {string} */
+  let decoded;
   try {
-    return decodeURIComponent(match[1]);
+    decoded = decodeURIComponent(match[1]);
   } catch {
     return null;
   }
+  // Validated, not just decoded: this value becomes a DynamoDB sort key, and the
+  // path is as much an external boundary as the body is.
+  const parsed = postingIdSchema.safeParse(decoded);
+  return parsed.success ? parsed.data : null;
 }
 
 /**
@@ -136,7 +151,11 @@ export async function handleRequest(event, deps) {
 
   const postingId = postingIdFromPath(path);
   if (!postingId) {
-    return json(404, { error: 'not found' }, allowedOrigin);
+    // A path under /saved/ that carries an unusable id is a bad request; any
+    // other path is simply not a route this API serves.
+    return path.startsWith('/saved/')
+      ? json(400, { error: 'posting id must be <source>:<externalId>' }, allowedOrigin)
+      : json(404, { error: 'not found' }, allowedOrigin);
   }
 
   if (method === 'DELETE') {
