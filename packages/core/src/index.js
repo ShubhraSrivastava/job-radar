@@ -69,4 +69,6 @@ export { SALARY_PERIODS, normalizeSalary, parseSalaryText } from './detect/salar
 /** @typedef {import('./schemas/documents.js').TrendsDocument} TrendsDocument */
 /** @typedef {import('./schemas/documents.js').MetaDocument} MetaDocument */
 /** @typedef {import('./schemas/documents.js').SourceStatus} SourceStatus */
+/** @typedef {import('./schemas/documents.js').SkillTrend} SkillTrend */
+/** @typedef {import('./schemas/documents.js').TrendPoint} TrendPoint */
 /** @typedef {import('./schemas/documents.js').SavedState} SavedState */

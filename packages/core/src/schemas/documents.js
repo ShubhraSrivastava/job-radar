@@ -106,6 +106,7 @@ export const savedStateSchema = z.object({
 /** @typedef {z.infer<typeof trendsDocumentSchema>} TrendsDocument */
 /** @typedef {z.infer<typeof metaDocumentSchema>} MetaDocument */
 /** @typedef {z.infer<typeof sourceStatusSchema>} SourceStatus */
+/** @typedef {z.infer<typeof trendPointSchema>} TrendPoint */
 /** @typedef {z.infer<typeof skillTrendSchema>} SkillTrend */
 /** @typedef {z.infer<typeof savedStateSchema>} SavedState */
 
