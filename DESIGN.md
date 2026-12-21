@@ -20,10 +20,17 @@
 - Writes use ConditionExpression attribute_not_exists(PK) for postings.
 
 ## Static JSON (S3, versioned; served via CloudFront)
-- postings.json: latest ~2000 postings, descriptions truncated to ~600 chars.
-- trends.json: { generatedAt, windowDays, skills: [{ skill, total, change30d, series: [{ date, count }] }] }
-- meta.json: { generatedAt, sources: [{ source, lastSuccessAt, lastRunCount, status, error? }] }
+Every document carries `contractVersion` (= `DATA_CONTRACT_VERSION` in packages/core). The
+frontend refuses a document from a newer contract rather than render data it may
+misinterpret; an older one is read as-is. Schemas strip unknown keys instead of rejecting
+them, so adding a field stays backwards compatible and only a meaning change bumps the version.
+- postings.json: { contractVersion, generatedAt, count, postings: [...] } — latest ~2000 postings, descriptions truncated to ~600 chars.
+- trends.json: { contractVersion, generatedAt, windowDays, skills: [{ skill, total, change30d, series: [{ date, count }] }] }
+  - change30d is a ratio (0.5 = +50%) or null when there is no earlier period; the series is dense, with explicit zeros.
+- meta.json: { contractVersion, generatedAt, sources: [{ source, lastSuccessAt, lastRunCount, status, error? }] }
+  - status is ok | stale | failed: stale means the last run failed and the data shown is the previous good run's; failed means the source has never succeeded.
 - If a source fails, keep its last good data and mark it stale in meta.json.
+- All date keys are UTC. A key that shifted with the viewer's offset would file one posting under two days.
 
 ## Sources (verify current docs before use)
 - Adzuna API (India: country code `in`): needs app_id/app_key, paginated search by keyword/location, supports max_days_old.
@@ -31,6 +38,24 @@
 - Lever Postings API: public per-company endpoint (api.lever.co/v0/postings/{company}?mode=json).
 - Later: Ashby public boards, HN "Who is hiring" via Algolia, Remotive/Arbeitnow for remote trends.
 - No official public job-search API exists for LinkedIn or Indeed; do not scrape them.
+
+## Skill extraction
+- `skills.json` holds canonical names, aliases and categories; one alias never maps to two skills.
+- Matching uses explicit boundary lookarounds, not `\b`, which breaks at both ends of `c++`,
+  at the start of `.net` and inside `ci/cd`. A following digit is allowed, so `C++17` and
+  `Java8` match; a following letter is not, so `java` is not found inside `javascript`.
+- Aliases that are also ordinary English ("go", "rest", "express", "swift", "node", "agents",
+  "lambda") are *guarded*: they only count when neighbouring words support it, and a denial
+  list overrides. Guard windows stop at sentence boundaries, so "…with Express. Express
+  yourself" does not veto itself.
+- "R" is deliberately absent: a one-letter alias cannot be disambiguated safely.
+- Seniority is read from the title first and only falls back to the description's
+  years-of-experience bar. Staff is never inferred from tenure — it is scope, not years.
+- Remote is true | false | null, and **hybrid reports false**: the "remote only" filter exists
+  to find roles with no office requirement. A `workMode: remote | hybrid | onsite` field is the
+  obvious extension if the three-way answer turns out to matter.
+- Salary figures are kept in the currency and period the posting quoted; they are never
+  converted. "up to 45 LPA" becomes a max with a null min, not a point figure.
 
 ## Reliability
 - Per-source isolation: a failing source never blocks others; retries with backoff; DLQ alarm.

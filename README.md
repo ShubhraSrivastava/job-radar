@@ -6,9 +6,9 @@ showing what the market actually wants — and where my own skills fall short of
 
 Built to run for about **$0/month** on AWS.
 
-> **Status: M0 (scaffold) complete.** The monorepo, toolchain and quality gates are in
-> place; the features below are being built one milestone at a time. See
-> [Milestones](#milestones) for exactly what works today.
+> **Status: M1 complete.** The shared core — schemas, a 116-skill dictionary and the
+> extractors — is built and tested; ingestion, infrastructure and the dashboard are still
+> to come. See [Milestones](#milestones) for exactly what works today.
 
 ## Contents
 
@@ -103,8 +103,8 @@ fixtures and the dashboard runs on generated sample data until M6.
 | #   | Milestone                                                         | Status  |
 | --- | ----------------------------------------------------------------- | ------- |
 | M0  | Scaffold: workspaces, ESLint, Prettier, Vitest, type checking     | ✅ Done |
-| M1  | Core: zod schemas, skills dictionary, `extractSkills` and helpers | ⬜ Next |
-| M2  | Adapters: Adzuna (India), Greenhouse, Lever                       | ⬜      |
+| M1  | Core: zod schemas, skills dictionary, `extractSkills` and helpers | ✅ Done |
+| M2  | Adapters: Adzuna (India), Greenhouse, Lever                       | ⬜ Next |
 | M3  | Lambdas (dispatcher, worker, publisher, api) + local runner       | ⬜      |
 | M4  | Infra: SAM template, validated but not deployed                   | ⬜      |
 | M5  | Frontend on sample data                                           | ⬜      |
@@ -135,6 +135,13 @@ _Full write-up pending (M7)._ The decisions worth recording so far:
   build free of a compile step while still type-checking in CI via `checkJs`.
 - **Official sources only.** Adzuna, Greenhouse and Lever publish real APIs. LinkedIn,
   Indeed and Instahyre do not, and are never scraped.
+- **Guarded aliases instead of a bare word list.** "Go", "REST", "Express", "Swift",
+  "node", "agents" and "Lambda" are ordinary English as well as technologies, and a naive
+  word-boundary match turns "go the extra mile" into a Go requirement. Each only counts
+  when its neighbouring words support it, with a denial list that overrides, and the window
+  stops at sentence boundaries so "…with Express. Express yourself" cannot veto itself. The
+  cost is a false negative on terse phrasings; the benefit is that trend lines measure
+  demand rather than English.
 - **`maxNodeModuleJsDepth: 0` in `jsconfig.json`.** With `checkJs` on, TypeScript
   type-checks untyped JavaScript it resolves out of `node_modules` as well as ours —
   `@types/node` imports `punycode`, which produced 20+ errors from a dependency we do
