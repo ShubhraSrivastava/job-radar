@@ -20,6 +20,7 @@ import { sourceStateKey } from './keys.js';
  * @property {number} lastRunCount - postings fetched on that run
  * @property {string | null} lastError - the last failure's message, if any
  * @property {string | null} lastAttemptAt - ISO instant of the last run, successful or not
+ * @property {number} lastFailedRequests - requests tolerated on the last good run
  */
 
 /**
@@ -45,6 +46,7 @@ export async function readSourceState(source, { documents, tableName }) {
     lastRunCount: typeof item.lastRunCount === 'number' ? item.lastRunCount : 0,
     lastError: item.lastError ?? null,
     lastAttemptAt: item.lastAttemptAt ?? null,
+    lastFailedRequests: typeof item.lastFailedRequests === 'number' ? item.lastFailedRequests : 0,
   };
 }
 
@@ -58,13 +60,17 @@ export async function readSourceState(source, { documents, tableName }) {
  * @param {object} input - what happened
  * @param {string} input.source - the source slug
  * @param {number} input.count - postings fetched
+ * @param {number} [input.failedRequests] - requests the adapter tolerated
  * @param {Date} input.now - the run instant
  * @param {object} deps - injected dependencies
  * @param {{ send: (command: any) => Promise<any> }} deps.documents - DynamoDB document client
  * @param {string} deps.tableName - the table
  * @returns {Promise<void>} nothing
  */
-export async function recordSuccess({ source, count, now }, { documents, tableName }) {
+export async function recordSuccess(
+  { source, count, failedRequests = 0, now },
+  { documents, tableName },
+) {
   const at = now.toISOString();
   await documents.send(
     new PutCommand({
@@ -75,6 +81,7 @@ export async function recordSuccess({ source, count, now }, { documents, tableNa
         lastSuccessAt: at,
         lastAttemptAt: at,
         lastRunCount: count,
+        lastFailedRequests: failedRequests,
         lastError: null,
       },
     }),
@@ -107,6 +114,7 @@ export async function recordFailure({ source, error, now }, { documents, tableNa
         source,
         lastSuccessAt: previous?.lastSuccessAt ?? null,
         lastRunCount: previous?.lastRunCount ?? 0,
+        lastFailedRequests: previous?.lastFailedRequests ?? 0,
         lastAttemptAt: now.toISOString(),
         lastError: error,
       },

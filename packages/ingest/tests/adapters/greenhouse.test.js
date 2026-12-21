@@ -403,7 +403,42 @@ describe('fetchPostings: HTTP errors', () => {
       { fetchJson, now: FIXED_NOW, logger },
     );
 
-    expect(logger.warnings.some((line) => /databricks/.test(line))).toBe(true);
+    // Structured, so Logs Insights can filter on the event name rather than
+    // matching free text.
+    expect(
+      logger.events.some(
+        (line) =>
+          typeof line === 'object' &&
+          line !== null &&
+          /** @type {any} */ (line).event === 'greenhouse.board_failed' &&
+          /** @type {any} */ (line).board === 'databricks',
+      ),
+    ).toBe(true);
+  });
+
+  it('counts a tolerated failure so the run summary can show it', async () => {
+    // Without this a retired board is invisible: the source reports ok forever.
+    const fetchJson = stubFetchJson([
+      new HttpError({ status: 500, url: boardUrl('databricks') }),
+      loadFixture('greenhouse-jobs.json'),
+    ]);
+
+    const result = await fetchPostings(
+      config({
+        boards: [
+          { token: 'databricks', company: 'Databricks' },
+          { token: 'figma', company: 'Figma' },
+        ],
+      }),
+      { fetchJson, now: FIXED_NOW, logger: recordingLogger() },
+    );
+
+    expect(result.stats.failedRequests).toBe(1);
+  });
+
+  it('reports no failed requests when every board answers', async () => {
+    const { result } = await run([loadFixture('greenhouse-jobs.json')]);
+    expect(result.stats.failedRequests).toBe(0);
   });
 
   it('does not count a dead board towards received', async () => {

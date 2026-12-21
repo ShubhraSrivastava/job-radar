@@ -325,3 +325,52 @@ describe('buildMetaDocument: disabled sources', () => {
     });
   });
 });
+
+describe('buildMetaDocument: partial degradation', () => {
+  /**
+   * @param {Record<string, unknown>} overrides - state fields to override
+   * @returns {any} a healthy source's state
+   */
+  const healthy = (overrides) => ({
+    source: 'greenhouse',
+    lastSuccessAt: '2026-12-20T10:00:00.000Z',
+    lastRunCount: 40,
+    lastError: null,
+    enabled: true,
+    ...overrides,
+  });
+
+  it('publishes the count when the source ran with a dead endpoint', () => {
+    // One retired company board means that company's jobs quietly vanish. The
+    // source is genuinely ok, so the status stays ok and the count says why the
+    // numbers look thin.
+    const document = buildMetaDocument([healthy({ lastFailedRequests: 1 })], { now: FIXED_NOW });
+    expect(document.sources[0]).toMatchObject({ status: 'ok', failedRequests: 1 });
+  });
+
+  it('omits the field entirely when everything answered', () => {
+    const document = buildMetaDocument([healthy({ lastFailedRequests: 0 })], { now: FIXED_NOW });
+    expect(document.sources[0]).not.toHaveProperty('failedRequests');
+  });
+
+  it('omits it when the state predates the field', () => {
+    const document = buildMetaDocument([healthy({})], { now: FIXED_NOW });
+    expect(document.sources[0]).not.toHaveProperty('failedRequests');
+  });
+
+  it('does not report it on a stale source, where the error says more', () => {
+    const document = buildMetaDocument(
+      [healthy({ lastFailedRequests: 1, lastError: 'connection reset' })],
+      { now: FIXED_NOW },
+    );
+    expect(document.sources[0]?.status).toBe('stale');
+    expect(document.sources[0]).not.toHaveProperty('failedRequests');
+  });
+
+  it('does not report it on a disabled source', () => {
+    const document = buildMetaDocument([healthy({ lastFailedRequests: 1, enabled: false })], {
+      now: FIXED_NOW,
+    });
+    expect(document.sources[0]).not.toHaveProperty('failedRequests');
+  });
+});

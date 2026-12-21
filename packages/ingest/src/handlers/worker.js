@@ -48,6 +48,7 @@ async function credentialsFor(source, { paramPrefix, ssm }) {
  * @property {number} inserted - postings newly written
  * @property {number} existing - postings already stored
  * @property {number} skipped - items the adapter could not normalize
+ * @property {number} failedRequests - requests the adapter tolerated
  * @property {number} counterWrites - skill-counter writes made
  */
 
@@ -77,7 +78,15 @@ export async function runSource(source, deps) {
     // Not an error: the dispatcher queued it before the config changed, or a
     // message was replayed from the DLQ. Doing nothing is the right answer.
     logger.info({ event: 'worker.source_disabled', source });
-    return { source, fetched: 0, inserted: 0, existing: 0, skipped: 0, counterWrites: 0 };
+    return {
+      source,
+      fetched: 0,
+      inserted: 0,
+      existing: 0,
+      skipped: 0,
+      failedRequests: 0,
+      counterWrites: 0,
+    };
   }
 
   const extra = await credentialsFor(source, { paramPrefix, ssm });
@@ -104,6 +113,10 @@ export async function runSource(source, deps) {
     received: stats.received,
     skipped: stats.skipped,
     duplicates: stats.duplicates,
+    // Requests the adapter tolerated. A source can now succeed with a dead
+    // endpoint behind it, so without this a retired Greenhouse board would be
+    // invisible: the run summary would read ok forever and the panel with it.
+    failedRequests: stats.failedRequests,
     inserted: written.inserted,
     existing: written.existing,
     counterWrites: written.counterWrites,
@@ -115,7 +128,10 @@ export async function runSource(source, deps) {
     logger.warn({ event: 'worker.item_skipped', source, reason });
   }
 
-  await recordSuccess({ source, count: postings.length, now }, { documents, tableName });
+  await recordSuccess(
+    { source, count: postings.length, failedRequests: stats.failedRequests, now },
+    { documents, tableName },
+  );
 
   return {
     source,
@@ -123,6 +139,7 @@ export async function runSource(source, deps) {
     inserted: written.inserted,
     existing: written.existing,
     skipped: stats.skipped,
+    failedRequests: stats.failedRequests,
     counterWrites: written.counterWrites,
   };
 }

@@ -154,6 +154,12 @@ function sourceStatus(state) {
     // switched-off source publishes no error even if it failed before it was
     // switched off: that message describes a run nobody is waiting on.
     ...(state.lastError && status !== 'disabled' ? { error: truncate(state.lastError, 500) } : {}),
+    // Published only when there is something to say. `ok` with a count means the
+    // source ran but an endpoint behind it did not answer — one company's board
+    // being retired, most likely — which is otherwise invisible here.
+    ...(status === 'ok' && state.lastFailedRequests
+      ? { failedRequests: state.lastFailedRequests }
+      : {}),
   };
 }
 
@@ -164,6 +170,7 @@ function sourceStatus(state) {
  * @property {number} lastRunCount - postings on that run
  * @property {string | null} lastError - the last failure's message
  * @property {boolean} [enabled] - false when the source is switched off in config
+ * @property {number} [lastFailedRequests] - requests tolerated on the last good run
  */
 
 /**

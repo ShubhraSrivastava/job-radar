@@ -74,6 +74,15 @@ export const sourceStatusSchema = z.object({
   lastRunCount: z.int().nonnegative(),
   status: z.enum(SOURCE_STATUSES),
   error: z.string().max(500).optional(),
+  /**
+   * Requests the source tolerated on its last good run.
+   *
+   * A source made of several independent endpoints — Greenhouse is seven
+   * company boards — can succeed with one of them dead, and one company's jobs
+   * then vanish from the dashboard with nothing to show for it. `ok` with a
+   * non-zero count is the panel's way of saying "working, but not whole".
+   */
+  failedRequests: z.int().nonnegative().optional(),
 });
 
 /** `meta.json`: per-source freshness and status. */

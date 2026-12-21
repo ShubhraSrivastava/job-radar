@@ -88,7 +88,7 @@ export function boardUrl(token) {
  * @param {typeof fetchJson} [deps.fetchJson] - the JSON client
  * @param {() => Promise<void>} [deps.waitTurn] - rate limiter
  * @param {Date} [deps.now] - the fetch instant
- * @param {Pick<Console, 'warn'>} [deps.logger] - where warnings go
+ * @param {import('./index.js').AdapterLogger} [deps.logger] - where warnings go
  * @returns {Promise<import('./adzuna.js').FetchResult>} the postings and what was skipped
  */
 export async function fetchPostings(config, deps) {
@@ -98,7 +98,14 @@ export async function fetchPostings(config, deps) {
   const postings = [];
   const seen = new Set();
   /** @type {import('./adzuna.js').FetchStats} */
-  const stats = { requests: 0, received: 0, skipped: 0, duplicates: 0, reasons: [] };
+  const stats = {
+    requests: 0,
+    received: 0,
+    skipped: 0,
+    duplicates: 0,
+    failedRequests: 0,
+    reasons: [],
+  };
 
   /** @type {string[]} */
   const failedBoards = [];
@@ -119,7 +126,7 @@ export async function fetchPostings(config, deps) {
 
       const result = greenhouseResponseSchema.safeParse(body);
       if (!result.success) {
-        throw new Error(`unexpected response shape`);
+        throw new Error('unexpected response shape');
       }
       parsed = result.data;
     } catch (error) {
@@ -128,12 +135,17 @@ export async function fetchPostings(config, deps) {
       // 404ed — so letting one dead board abort the loop would throw away every
       // board after it and mark the whole source stale.
       failedBoards.push(board.token);
+      stats.failedRequests += 1;
       stats.reasons.push(
         `greenhouse board "${board.token}" failed: ${
           error instanceof Error ? error.message : String(error)
         }`,
       );
-      logger.warn(`greenhouse: board "${board.token}" failed, continuing with the rest`);
+      logger.warn({
+        event: 'greenhouse.board_failed',
+        board: board.token,
+        reason: error instanceof Error ? error.message : String(error),
+      });
       continue;
     }
 

@@ -32,6 +32,7 @@ describe('readSourceState', () => {
       lastAttemptAt: '2026-12-20T10:00:00.000Z',
       lastRunCount: 42,
       lastError: null,
+      lastFailedRequests: 0,
     });
   });
 
@@ -44,6 +45,7 @@ describe('readSourceState', () => {
       lastAttemptAt: null,
       lastRunCount: 0,
       lastError: null,
+      lastFailedRequests: 0,
     });
   });
 });
@@ -109,6 +111,7 @@ describe('recordFailure', () => {
       lastAttemptAt: '2026-12-20T10:00:00.000Z',
       lastRunCount: 12,
       lastError: 'connection reset',
+      lastFailedRequests: 0,
     });
   });
 
@@ -126,6 +129,64 @@ describe('recordFailure', () => {
     await expect(readSourceState('adzuna', { documents, tableName })).resolves.toMatchObject({
       lastError: 'second',
       lastAttemptAt: '2026-12-20T10:00:00.000Z',
+    });
+  });
+});
+
+describe('tolerated endpoint failures', () => {
+  it('stores the count from a successful run', async () => {
+    // A Greenhouse source of seven boards can succeed with one board dead; this
+    // is what lets meta.json say "working, but not whole".
+    const documents = createMemoryTable();
+    await recordSuccess(
+      { source: 'greenhouse', count: 40, failedRequests: 1, now: FIXED_NOW },
+      { documents, tableName },
+    );
+
+    await expect(readSourceState('greenhouse', { documents, tableName })).resolves.toMatchObject({
+      lastFailedRequests: 1,
+    });
+  });
+
+  it('defaults to zero when the caller does not say', async () => {
+    const documents = createMemoryTable();
+    await recordSuccess({ source: 'adzuna', count: 3, now: FIXED_NOW }, { documents, tableName });
+
+    await expect(readSourceState('adzuna', { documents, tableName })).resolves.toMatchObject({
+      lastFailedRequests: 0,
+    });
+  });
+
+  it('clears the count once every endpoint answers again', async () => {
+    const documents = createMemoryTable();
+    await recordSuccess(
+      { source: 'greenhouse', count: 40, failedRequests: 2, now: FIXED_NOW },
+      { documents, tableName },
+    );
+    await recordSuccess(
+      { source: 'greenhouse', count: 44, failedRequests: 0, now: FIXED_NOW },
+      { documents, tableName },
+    );
+
+    await expect(readSourceState('greenhouse', { documents, tableName })).resolves.toMatchObject({
+      lastFailedRequests: 0,
+    });
+  });
+
+  it('preserves the count through a later failure', async () => {
+    const documents = createMemoryTable();
+    await recordSuccess(
+      { source: 'greenhouse', count: 40, failedRequests: 1, now: FIXED_NOW },
+      { documents, tableName },
+    );
+    await recordFailure(
+      { source: 'greenhouse', error: 'connection reset', now: FIXED_NOW },
+      { documents, tableName },
+    );
+
+    await expect(readSourceState('greenhouse', { documents, tableName })).resolves.toMatchObject({
+      lastRunCount: 40,
+      lastFailedRequests: 1,
     });
   });
 });
