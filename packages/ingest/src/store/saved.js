@@ -1,7 +1,7 @@
 // @ts-check
 
 import { DeleteCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
-import { SAVED_STATUSES } from '@job-radar/core';
+import { SAVED_STATUSES, postingIdSchema } from '@job-radar/core';
 
 import { postingIdFromSavedKey, savedStateKey, savedStatePartition } from './keys.js';
 
@@ -69,7 +69,7 @@ export async function listSavedStates({ documents, tableName }) {
  * @param {{ send: (command: any) => Promise<any> }} deps.documents - DynamoDB document client
  * @param {string} deps.tableName - the table
  * @returns {Promise<import('@job-radar/core').SavedState>} the stored state
- * @throws {Error} when the status is not one of the three
+ * @throws {Error} when the status is not one of the three, or the id is malformed
  */
 export async function putSavedState(
   { postingId, status, note = null, now },
@@ -77,6 +77,12 @@ export async function putSavedState(
 ) {
   if (!(/** @type {readonly string[]} */ (SAVED_STATUSES).includes(status))) {
     throw new Error(`status must be one of ${SAVED_STATUSES.join(', ')}, got ${status}`);
+  }
+  // Checked here as well as in the API handler. This function is what turns a
+  // posting id into a sort key, so the guard belongs where the key is built —
+  // not only in the one caller that happens to be in front of it today.
+  if (!postingIdSchema.safeParse(postingId).success) {
+    throw new Error('postingId must be <source>:<externalId>');
   }
 
   const state = { postingId, status, note, updatedAt: now.toISOString() };
@@ -101,7 +107,11 @@ export async function putSavedState(
  * @param {{ send: (command: any) => Promise<any> }} deps.documents - DynamoDB document client
  * @param {string} deps.tableName - the table
  * @returns {Promise<void>} nothing
+ * @throws {Error} when the id is malformed
  */
 export async function deleteSavedState(postingId, { documents, tableName }) {
+  if (!postingIdSchema.safeParse(postingId).success) {
+    throw new Error('postingId must be <source>:<externalId>');
+  }
   await documents.send(new DeleteCommand({ TableName: tableName, Key: savedStateKey(postingId) }));
 }

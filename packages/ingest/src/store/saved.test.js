@@ -151,3 +151,42 @@ describe('deleteSavedState', () => {
     await expect(deleteSavedState('a:1', { documents, tableName })).resolves.toBeUndefined();
   });
 });
+
+describe('posting id validation at the store', () => {
+  // The API handler checks this too. This layer is what turns an id into a sort
+  // key, so it does not rely on the caller in front of it being the right one.
+  const bad = ['../../etc/passwd', 'A'.repeat(5000), ' ', '12345', 'greenhouse:', ''];
+
+  for (const postingId of bad) {
+    it(`refuses to store ${JSON.stringify(postingId.slice(0, 20))}`, async () => {
+      const documents = createMemoryTable();
+      await expect(
+        putSavedState(
+          { postingId, status: 'saved', now: FIXED_NOW },
+          { documents, tableName: 'JobRadar-test' },
+        ),
+      ).rejects.toThrow(/<source>:<externalId>/);
+      expect([...documents.items.keys()]).toHaveLength(0);
+    });
+
+    it(`refuses to delete ${JSON.stringify(postingId.slice(0, 20))}`, async () => {
+      const documents = createMemoryTable();
+      await expect(
+        deleteSavedState(postingId, { documents, tableName: 'JobRadar-test' }),
+      ).rejects.toThrow(/<source>:<externalId>/);
+    });
+  }
+
+  it('still stores a well-formed id', async () => {
+    const documents = createMemoryTable();
+    const state = await putSavedState(
+      {
+        postingId: 'lever:ad208490-4052-4f91-a57e-433f2d1e484b',
+        status: 'applied',
+        now: FIXED_NOW,
+      },
+      { documents, tableName: 'JobRadar-test' },
+    );
+    expect(state.status).toBe('applied');
+  });
+});
