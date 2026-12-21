@@ -37,6 +37,17 @@ export default defineConfig({
           include: ['src/**/*.test.{js,jsx}'],
         },
       },
+      {
+        // Not an npm workspace, but the template holds one piece of real logic —
+        // the CloudFront Function that routes the dashboard — and it had no test
+        // until a `CustomErrorResponses` rule silently rewrote the API's errors.
+        test: {
+          name: 'infra',
+          root: './infra',
+          environment: 'node',
+          include: ['tests/**/*.test.js'],
+        },
+      },
     ],
     coverage: {
       provider: 'v8',

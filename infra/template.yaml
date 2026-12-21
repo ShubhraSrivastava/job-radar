@@ -487,6 +487,48 @@ Resources:
         SigningBehavior: always
         SigningProtocol: sigv4
 
+  # A CloudFront Function, not a CustomErrorResponses rule.
+  #
+  # The dashboard is a single-page app, so `/postings` is a client route rather
+  # than a file. The obvious way to serve it is to map CloudFront's 403 and 404
+  # onto `/index.html` with a 200 — and that was the first version of this
+  # template. It is wrong here, because CustomErrorResponses applies to the whole
+  # distribution and this one also serves `/api/*`: the API's own 404, and any
+  # 403 from the Function URL's authorizer, came back to the browser as 200 with
+  # a page of HTML in place of the JSON it asked for. The one failure most worth
+  # seeing was the one that rule hid.
+  #
+  # Rewriting at the edge instead keeps the fallback on the behaviour that wants
+  # it. 2 million invocations a month are free and this serves a few hundred, so
+  # the cost is zero in practice; the price beyond the free tier is $0.10 per
+  # million. Approved before adding, per CLAUDE.md.
+  SpaRouterFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub '${ProjectName}-spa-router'
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Serves index.html for dashboard routes, so deep links work.
+        Runtime: cloudfront-js-2.0
+      # Written to ES5 on purpose: this runtime is not Node, it cannot be run by
+      # the test suite, and `String.prototype.endsWith` is the kind of thing that
+      # would fail only once deployed.
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          var uri = request.uri;
+          var lastSegment = uri.substring(uri.lastIndexOf('/') + 1);
+
+          // No dot in the last segment means no file extension, so this is a
+          // client route: "/", "/postings" and "/postings/" all are. Real assets
+          // ("/assets/app.js") and the published data ("/data/meta.json") carry
+          // one and are passed through untouched.
+          if (lastSegment.indexOf('.') === -1) {
+            request.uri = '/index.html';
+          }
+          return request;
+        }
+
   Distribution:
     Type: AWS::CloudFront::Distribution
     Properties:
@@ -523,13 +565,20 @@ Resources:
           # CachingOptimized, an AWS-managed policy. A custom policy would be
           # another resource to maintain for the same behaviour.
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          # On this behaviour only. `/api/*` has its own below and never reaches
+          # the rewrite, which is the whole point of doing it here.
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !GetAtt SpaRouterFunction.FunctionMetadata.FunctionARN
         CacheBehaviors:
           - PathPattern: /api/*
             TargetOriginId: api
             ViewerProtocolPolicy: https-only
             AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
             CachedMethods: [GET, HEAD]
-            Compress: true
+            # No `Compress: true` here. CloudFront compresses only when the cache
+            # policy allows it, and CachingDisabled sets "cache compressed
+            # objects" to disabled, so the flag did nothing but imply otherwise.
             # CachingDisabled: saved state is per-click and must never be held.
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
             # AllViewerExceptHostHeader: the Function URL needs the request's
@@ -537,17 +586,8 @@ Resources:
             # forwarded Host breaks the SigV4 signature OAC just added.
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
 
-        CustomErrorResponses:
-          # The dashboard is a single-page app: an unknown path is a client
-          # route, not a missing file.
-          - ErrorCode: 403
-            ResponseCode: 200
-            ResponsePagePath: /index.html
-            ErrorCachingMinTTL: 10
-          - ErrorCode: 404
-            ResponseCode: 200
-            ResponsePagePath: /index.html
-            ErrorCachingMinTTL: 10
+        # No CustomErrorResponses: see SpaRouterFunction. A 403 or 404 now
+        # reaches the browser as itself, from the dashboard and the API alike.
         ViewerCertificate:
           CloudFrontDefaultCertificate: true
 
