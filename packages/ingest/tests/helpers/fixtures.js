@@ -69,3 +69,80 @@ export function recordingLogger() {
     },
   };
 }
+
+/**
+ * A document-client stand-in that records the commands it is sent.
+ *
+ * Use this when the test is about *what was asked of DynamoDB* — that a write
+ * carries its condition, that an update uses ADD rather than a read-modify-write.
+ * Use `createMemoryTable` instead when the test is about what ends up stored.
+ *
+ * @param {unknown[]} [responses] - one reply per command, in order; an Error is thrown
+ * @returns {{ send: (command: any) => Promise<any>, commands: any[], inputs: Record<string, any>[] }} the stub
+ */
+export function recordingClient(responses = []) {
+  const queue = [...responses];
+  /** @type {any[]} */
+  const commands = [];
+
+  return {
+    commands,
+    get inputs() {
+      return commands.map((command) => command.input);
+    },
+    async send(command) {
+      commands.push(command);
+      const next = queue.length > 0 ? queue.shift() : {};
+      if (next instanceof Error) {
+        throw next;
+      }
+      return next;
+    },
+  };
+}
+
+/**
+ * The error DynamoDB throws when a conditional write is refused.
+ *
+ * @returns {Error} the error, with the name the SDK sets
+ */
+export function conditionalCheckFailed() {
+  const error = new Error('The conditional request failed');
+  error.name = 'ConditionalCheckFailedException';
+  return error;
+}
+
+/**
+ * A normalized posting, for tests that need one but do not care what is in it.
+ *
+ * @param {Partial<import('@job-radar/core').Posting>} [overrides] - fields to replace
+ * @returns {import('@job-radar/core').Posting} the posting
+ */
+export function samplePosting(overrides = {}) {
+  const source = overrides.source ?? 'greenhouse';
+  const externalId = overrides.externalId ?? 'twilio-1';
+
+  return {
+    source,
+    externalId,
+    title: 'Senior Software Engineer',
+    company: 'Twilio',
+    location: 'Bengaluru, India',
+    city: 'Bengaluru',
+    remote: false,
+    workMode: 'onsite',
+    seniority: 'senior',
+    salary: null,
+    description: 'Node.js and AWS.',
+    descriptionTruncatedBySource: false,
+    skills: ['Node.js', 'AWS'],
+    url: 'https://boards.greenhouse.io/twilio/jobs/1',
+    postedAt: '2026-12-18T11:42:03.000Z',
+    fetchedAt: '2026-12-20T10:00:00.000Z',
+    expiresAt: 1_774_000_000,
+    ...overrides,
+    // Last, and derived: the schema refuses a posting whose id disagrees with
+    // its parts, so a test that overrides the source must not have to remember.
+    id: `${source}:${externalId}`,
+  };
+}
