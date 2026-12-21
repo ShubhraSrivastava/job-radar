@@ -19,12 +19,14 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc -p jsconfig.json --noEmit"
+    "typecheck": "tsc -p jsconfig.json --noEmit",
+    "local:ingest": "node packages/ingest/src/local/run-ingest.js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "22.20.8",
     "@vitest/coverage-v8": "5.1.2",
+    "aws-sdk-client-mock": "4.1.0",
     "eslint": "10.17.0",
     "eslint-config-prettier": "10.2.0",
     "globals": "17.15.0",
