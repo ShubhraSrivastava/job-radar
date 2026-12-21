@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "defaults": {
+    "timeoutMs": 15000,
+    "maxRetries": 3,
+    "minIntervalMs": 1100,
+    "maxDaysOld": 7
+  },
+  "locations": ["Bengaluru", "Pune", "Hyderabad", "Delhi NCR", "Mumbai", "Chennai", "Remote India"],
+  "sources": [
+    {
+      "source": "adzuna",
+      "enabled": true,
+      "country": "in",
+      "resultsPerPage": 50,
+      "maxPages": 5,
+      "queries": [
+        {
+          "what": "senior fullstack engineer",
+          "where": "Bengaluru"
+        },
+        {
+          "what": "senior fullstack engineer",
+          "where": "Pune"
+        },
+        {
+          "what": "senior fullstack engineer",
+          "where": "Hyderabad"
+        },
+        {
+          "what": "staff software engineer",
+          "where": "Bengaluru"
+        },
+        {
+          "what": "react developer",
+          "where": "Bengaluru"
+        },
+        {
+          "what": "react developer",
+          "where": "Pune"
+        },
+        {
+          "what": "node.js developer",
+          "where": "Bengaluru"
+        },
+        {
+          "what": "node.js developer",
+          "where": "Hyderabad"
+        },
+        {
+          "what": "platform engineer",
+          "where": "Bengaluru"
+        },
+        {
+          "what": "backend engineer aws",
+          "where": "Bengaluru"
+        }
+      ]
+    },
+    {
+      "source": "greenhouse",
+      "enabled": true,
+      "boards": [
+        {
+          "token": "databricks",
+          "company": "Databricks"
+        },
+        {
+          "token": "stripe",
+          "company": "Stripe"
+        },
+        {
+          "token": "mongodb",
+          "company": "MongoDB"
+        },
+        {
+          "token": "gitlab",
+          "company": "GitLab"
+        },
+        {
+          "token": "twilio",
+          "company": "Twilio"
+        },
+        {
+          "token": "elastic",
+          "company": "Elastic"
+        },
+        {
+          "token": "airbnb",
+          "company": "Airbnb"
+        }
+      ],
+      "locationFilter": "india"
+    },
+    {
+      "source": "lever",
+      "enabled": false,
+      "limit": 100,
+      "maxPages": 5,
+      "boards": [],
+      "locationFilter": "india"
+    }
+  ]
+}
