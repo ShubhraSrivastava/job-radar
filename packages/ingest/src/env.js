@@ -13,20 +13,26 @@ import { z } from 'zod';
  * the SDK picks the region out of the environment itself, so validating it
  * implied a control this code does not have.
  */
-const envSchema = z.object({
-  TABLE_NAME: z.string().min(1),
-});
+const envSchema = z.object({});
+
+/** Added by the three Lambdas that actually talk to DynamoDB. */
+const tableEnv = { TABLE_NAME: z.string().min(1) };
 
 const workerEnvSchema = envSchema.extend({
+  ...tableEnv,
   /** SSM path holding the Adzuna credentials, e.g. `/job-radar/adzuna`. */
   ADZUNA_PARAM_PREFIX: z.string().min(1).default('/job-radar/adzuna'),
 });
 
 const dispatcherEnvSchema = envSchema.extend({
+  // No TABLE_NAME: the dispatcher only queues source names and never reads or
+  // writes the table, so requiring one would be the same mistake as AWS_REGION
+  // — and would invite an IAM policy granting access it does not need.
   QUEUE_URL: z.url(),
 });
 
 const apiEnvSchema = envSchema.extend({
+  ...tableEnv,
   /** SSM parameter holding the shared secret the dashboard sends. */
   API_SECRET_PARAM: z.string().min(1).default('/job-radar/api-secret'),
   /**
@@ -47,6 +53,7 @@ const apiEnvSchema = envSchema.extend({
 });
 
 const publisherEnvSchema = envSchema.extend({
+  ...tableEnv,
   BUCKET_NAME: z.string().min(1),
   /** How many days of trend history to publish. */
   TREND_WINDOW_DAYS: z.coerce.number().int().positive().max(400).default(90),

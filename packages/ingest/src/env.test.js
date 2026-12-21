@@ -93,6 +93,24 @@ describe('apiEnv', () => {
   });
 });
 
+describe('dispatcherEnv', () => {
+  it('needs no table name, because the dispatcher never touches the table', () => {
+    // Tied to the IAM policy: the dispatcher's role grants no DynamoDB access,
+    // so demanding a table name here would describe a permission it lacks.
+    expect(
+      dispatcherEnv({ QUEUE_URL: 'https://sqs.ap-south-1.amazonaws.com/1/job-radar' }),
+    ).toEqual({ QUEUE_URL: 'https://sqs.ap-south-1.amazonaws.com/1/job-radar' });
+  });
+
+  it('still requires a queue url', () => {
+    expect(() => dispatcherEnv({})).toThrow(/QUEUE_URL/);
+  });
+
+  it('rejects a queue url that is not a url', () => {
+    expect(() => dispatcherEnv({ QUEUE_URL: 'job-radar' })).toThrow(/QUEUE_URL/);
+  });
+});
+
 describe('every environment', () => {
   it('no longer declares AWS_REGION, which nothing read', () => {
     // The SDK takes the region from the environment itself. Validating it here
