@@ -162,6 +162,7 @@ export function searchUrl({ country, page, query, resultsPerPage, maxDaysOld, cr
  * @property {number} received - items the API returned
  * @property {number} skipped - items that could not be normalized
  * @property {number} duplicates - items already seen in this run
+ * @property {number} failedRequests - requests that failed and were tolerated
  * @property {string[]} reasons - one line per skipped item, for the log
  */
 
@@ -176,11 +177,11 @@ export function searchUrl({ country, page, query, resultsPerPage, maxDaysOld, cr
  *
  * @param {import('../config/sources-schema.js').AdzunaSourceConfig & { defaults: { timeoutMs: number, maxRetries: number, maxDaysOld: number } }} config - source config merged with the file defaults
  * @param {object} deps - injected dependencies
- * @param {{ appId: string, appKey: string }} deps.credentials - from SSM at run time
+ * @param {{ appId: string, appKey: string }} [deps.credentials] - from SSM at run time
  * @param {typeof fetchJson} [deps.fetchJson] - the JSON client
  * @param {() => Promise<void>} [deps.waitTurn] - rate limiter
  * @param {Date} [deps.now] - the fetch instant
- * @param {Pick<Console, 'warn'>} [deps.logger] - where warnings go
+ * @param {import('./index.js').AdapterLogger} [deps.logger] - where warnings go
  * @returns {Promise<FetchResult>} the postings and what was skipped
  */
 export async function fetchPostings(config, deps) {
@@ -192,11 +193,26 @@ export async function fetchPostings(config, deps) {
     logger = console,
   } = deps;
 
+  // Optional in the shared adapter type and checked here, because the worker
+  // picks an adapter from a string at run time: that this one is only ever
+  // reached with credentials is true but not statically provable. Failing with
+  // this sentence beats putting `undefined` in app_id and reading a 410 back.
+  if (!credentials) {
+    throw new Error('adzuna adapter needs credentials; none were provided');
+  }
+
   /** @type {import('@job-radar/core').Posting[]} */
   const postings = [];
   const seen = new Set();
   /** @type {FetchStats} */
-  const stats = { requests: 0, received: 0, skipped: 0, duplicates: 0, reasons: [] };
+  const stats = {
+    requests: 0,
+    received: 0,
+    skipped: 0,
+    duplicates: 0,
+    failedRequests: 0,
+    reasons: [],
+  };
 
   for (const query of config.queries) {
     for (let page = 1; page <= config.maxPages; page += 1) {

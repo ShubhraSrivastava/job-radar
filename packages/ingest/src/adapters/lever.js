@@ -172,7 +172,7 @@ export function postingsUrl({ base, token, skip, limit }) {
  * @param {typeof fetchJson} [deps.fetchJson] - the JSON client
  * @param {() => Promise<void>} [deps.waitTurn] - rate limiter
  * @param {Date} [deps.now] - the fetch instant
- * @param {Pick<Console, 'warn'>} [deps.logger] - where warnings go
+ * @param {import('./index.js').AdapterLogger} [deps.logger] - where warnings go
  * @returns {Promise<import('./adzuna.js').FetchResult>} the postings and what was skipped
  */
 export async function fetchPostings(config, deps) {
@@ -184,7 +184,14 @@ export async function fetchPostings(config, deps) {
   const postings = [];
   const seen = new Set();
   /** @type {import('./adzuna.js').FetchStats} */
-  const stats = { requests: 0, received: 0, skipped: 0, duplicates: 0, reasons: [] };
+  const stats = {
+    requests: 0,
+    received: 0,
+    skipped: 0,
+    duplicates: 0,
+    failedRequests: 0,
+    reasons: [],
+  };
 
   for (const board of config.boards) {
     for (let page = 0; page < config.maxPages; page += 1) {

@@ -382,3 +382,19 @@ describe('fetchPostings: paging', () => {
     expect(fetchJson.calls).toHaveLength(1);
   });
 });
+
+describe('fetchPostings: missing credentials', () => {
+  it('says what is missing instead of putting undefined in the URL', async () => {
+    // The worker only reaches this adapter with credentials, but that is a
+    // runtime fact rather than a provable one, so it is checked here.
+    await expect(
+      fetchPostings(config(), { fetchJson: stubFetchJson([]), now: FIXED_NOW }),
+    ).rejects.toThrow(/needs credentials/);
+  });
+
+  it('makes no request at all without them', async () => {
+    const fetchJson = stubFetchJson([]);
+    await expect(fetchPostings(config(), { fetchJson, now: FIXED_NOW })).rejects.toThrow();
+    expect(fetchJson.calls).toHaveLength(0);
+  });
+});
