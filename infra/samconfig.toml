@@ -28,13 +28,9 @@ capabilities = "CAPABILITY_IAM"     # The stack creates four execution roles.
 resolve_s3 = true                   # SAM's own managed artifact bucket; no bucket to create.
 fail_on_empty_changeset = false
 confirm_changeset = true            # Never deploy without showing the diff first.
-parameter_overrides = [
-  # Replace with the distribution's own domain after the first deploy, then
-  # deploy again. It cannot reference the distribution directly: the API's CORS
-  # origin would depend on the distribution, which depends on nothing here, but
-  # pointing one at the other is a cycle CloudFormation refuses.
-  "DashboardOrigin=https://example.invalid",
-]
+# No parameter_overrides: every parameter has a usable default. The API is
+# served at /api/ on the distribution's own origin, so nothing needs to be told
+# the dashboard's URL and there is no second deploy to supply it.
 
 [default.sync.parameters]
 watch = false                       # Nothing here should hot-reload into AWS.

@@ -26,16 +26,6 @@ Parameters:
     Description: Prefix for every resource name.
     AllowedPattern: '^[a-z][a-z0-9-]{2,30}$'
 
-  DashboardOrigin:
-    Type: String
-    Description: >
-      The dashboard's own origin, for CORS, e.g. https://d111111abcdef8.cloudfront.net.
-      Required and may not be "*": the API's shared secret has to ship in the
-      browser bundle, so a wildcard would let any page on the internet use it.
-      After the first deploy, set this to the distribution's domain and deploy
-      again — the value cannot reference the distribution without a cycle.
-    AllowedPattern: '^https://[a-z0-9.-]+$'
-
   AdzunaParamPrefix:
     Type: String
     Default: /job-radar/adzuna
@@ -44,11 +34,6 @@ Parameters:
       NOT created here: a SecureString cannot be created by CloudFormation
       without putting its value in the template. Create them yourself first —
       see the runbook in README.md.
-
-  ApiSecretParam:
-    Type: String
-    Default: /job-radar/api-secret
-    Description: SSM parameter holding the API's shared secret. Also created by hand.
 
   TrendWindowDays:
     Type: Number
@@ -211,7 +196,7 @@ Resources:
       BuildMethod: esbuild
       BuildProperties:
         EntryPoints:
-          - src/handlers/dispatcher.js
+          - packages/ingest/src/handlers/dispatcher.js
         Format: esm
         OutExtension:
           - .js=.mjs
@@ -224,8 +209,8 @@ Resources:
           - '@aws-sdk/*'
     Properties:
       FunctionName: !Sub '${ProjectName}-dispatcher'
-      CodeUri: ../packages/ingest/
-      Handler: src/handlers/dispatcher.handler
+      CodeUri: ../
+      Handler: packages/ingest/src/handlers/dispatcher.handler
       Timeout: 30
       MemorySize: 256
       ReservedConcurrentExecutions: 1 # One schedule, one run; never two at once.
@@ -256,7 +241,7 @@ Resources:
       BuildMethod: esbuild
       BuildProperties:
         EntryPoints:
-          - src/handlers/worker.js
+          - packages/ingest/src/handlers/worker.js
         Format: esm
         OutExtension:
           - .js=.mjs
@@ -269,8 +254,8 @@ Resources:
           - '@aws-sdk/*'
     Properties:
       FunctionName: !Sub '${ProjectName}-worker'
-      CodeUri: ../packages/ingest/
-      Handler: src/handlers/worker.handler
+      CodeUri: ../
+      Handler: packages/ingest/src/handlers/worker.handler
       Timeout: 60
       MemorySize: 512
       # Per CLAUDE.md. Two at a time is enough for three sources and keeps the
@@ -322,7 +307,7 @@ Resources:
       BuildMethod: esbuild
       BuildProperties:
         EntryPoints:
-          - src/handlers/publisher.js
+          - packages/ingest/src/handlers/publisher.js
         Format: esm
         OutExtension:
           - .js=.mjs
@@ -335,8 +320,8 @@ Resources:
           - '@aws-sdk/*'
     Properties:
       FunctionName: !Sub '${ProjectName}-publisher'
-      CodeUri: ../packages/ingest/
-      Handler: src/handlers/publisher.handler
+      CodeUri: ../
+      Handler: packages/ingest/src/handlers/publisher.handler
       # 116 skill queries plus up to 90 posting queries, one at a time.
       Timeout: 300
       MemorySize: 1024 # More memory is more CPU, and this one is JSON-bound.
@@ -377,7 +362,7 @@ Resources:
       BuildMethod: esbuild
       BuildProperties:
         EntryPoints:
-          - src/handlers/api.js
+          - packages/ingest/src/handlers/api.js
         Format: esm
         OutExtension:
           - .js=.mjs
@@ -390,8 +375,8 @@ Resources:
           - '@aws-sdk/*'
     Properties:
       FunctionName: !Sub '${ProjectName}-api'
-      CodeUri: ../packages/ingest/
-      Handler: src/handlers/api.handler
+      CodeUri: ../
+      Handler: packages/ingest/src/handlers/api.handler
       Timeout: 10
       MemorySize: 256
       # Caps what a flood of requests can cost. The dashboard is one person
@@ -400,8 +385,6 @@ Resources:
       Environment:
         Variables:
           TABLE_NAME: !Ref Table
-          API_SECRET_PARAM: !Ref ApiSecretParam
-          ALLOWED_ORIGIN: !Ref DashboardOrigin
       Policies:
         - Statement:
             - Effect: Allow
@@ -411,37 +394,37 @@ Resources:
                 - dynamodb:DeleteItem
               Resource: !GetAtt Table.Arn
               Condition:
-                # The API can only touch the single user's partition. Even with
-                # a leaked secret, it cannot read a posting or a skill count.
+                # The API can only touch the single user's partition: it cannot
+                # read a posting or a skill count even if something else here is
+                # wrong.
                 ForAllValues:StringEquals:
                   dynamodb:LeadingKeys:
                     - USER#me
-            - Effect: Allow
-              Action: ssm:GetParameters
-              Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ApiSecretParam}'
-            - Effect: Allow
-              Action: kms:Decrypt
-              Resource: !Sub 'arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:alias/aws/ssm'
-              Condition:
-                StringEquals:
-                  kms:ViaService: !Sub 'ssm.${AWS::Region}.amazonaws.com'
+      # No SSM or KMS grant: there is no longer a secret to fetch.
       FunctionUrlConfig:
-        # NONE, not AWS_IAM: the browser calls this directly and a static site
-        # cannot sign a SigV4 request without credentials of its own. See the
-        # security note in DESIGN.md and the open question in README.md about
-        # putting this behind the distribution instead.
-        AuthType: NONE
-        Cors:
-          AllowOrigins:
-            - !Ref DashboardOrigin
-          AllowHeaders:
-            - content-type
-            - x-api-key
-          AllowMethods:
-            - GET
-            - PUT
-            - DELETE
-          MaxAge: 600
+        # AWS_IAM, and the only principal allowed to invoke it is CloudFront,
+        # restricted to this distribution by ApiFunctionUrlPermission below.
+        # Calling the URL directly gets 403 from Lambda before any code runs.
+        #
+        # This replaced a shared-secret header. A static site has to carry such
+        # a secret in its bundle, where anyone who loads the page can read it, so
+        # it only ever guarded against someone finding the Function URL — which
+        # is exactly what the auth type now does properly.
+        #
+        # No Cors block: the browser reaches this at /api/* on the dashboard's
+        # own origin, so there is no cross-origin request to allow.
+        AuthType: AWS_IAM
+
+  ApiFunctionUrlPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ApiFunction
+      Action: lambda:InvokeFunctionUrl
+      Principal: cloudfront.amazonaws.com
+      # Not just "any CloudFront distribution": without SourceArn, anyone with a
+      # distribution in any account could point it at this function.
+      SourceArn: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
+      FunctionUrlAuthType: AWS_IAM
 
   # -------------------------------------------------------------------------
   # Log groups
@@ -494,6 +477,16 @@ Resources:
         SigningBehavior: always
         SigningProtocol: sigv4
 
+  ApiOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${ProjectName}-api-oac'
+        Description: Signs this distribution's requests to the API's Function URL.
+        OriginAccessControlOriginType: lambda
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
   Distribution:
     Type: AWS::CloudFront::Distribution
     Properties:
@@ -512,6 +505,15 @@ Resources:
             DomainName: !GetAtt SiteBucket.RegionalDomainName
             OriginAccessControlId: !GetAtt OriginAccessControl.Id
             S3OriginConfig: {}
+          - Id: api
+            # A Function URL is https://<id>.lambda-url.<region>.on.aws/, and an
+            # origin takes the host alone. Splitting on "/" gives
+            # ['https:', '', '<host>', ''], so element 2 is the host.
+            DomainName: !Select [2, !Split ['/', !GetAtt ApiFunctionUrl.FunctionUrl]]
+            OriginAccessControlId: !GetAtt ApiOriginAccessControl.Id
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
         DefaultCacheBehavior:
           TargetOriginId: site
           ViewerProtocolPolicy: redirect-to-https
@@ -521,6 +523,20 @@ Resources:
           # CachingOptimized, an AWS-managed policy. A custom policy would be
           # another resource to maintain for the same behaviour.
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            # CachingDisabled: saved state is per-click and must never be held.
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            # AllViewerExceptHostHeader: the Function URL needs the request's
+            # method, path and body forwarded, but must see its own host — a
+            # forwarded Host breaks the SigV4 signature OAC just added.
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+
         CustomErrorResponses:
           # The dashboard is a single-page app: an unknown path is a client
           # route, not a missing file.
@@ -604,13 +620,14 @@ Outputs:
 
   DistributionDomain:
     Description: >
-      The dashboard's URL. Set the DashboardOrigin parameter to https:// plus
-      this value and deploy once more, so CORS names the real origin.
+      The dashboard's URL, and the API's too: the saved-state API is served at
+      /api/ on this same origin, so the frontend needs no second URL and there
+      is no second deploy to point CORS at the right place.
     Value: !Sub 'https://${Distribution.DomainName}'
 
-  ApiUrl:
-    Description: The saved-state API, for the dashboard's VITE_API_URL.
-    Value: !GetAtt ApiFunctionUrl.FunctionUrl
+  ApiPath:
+    Description: Where the dashboard calls the saved-state API, relative to its own origin.
+    Value: /api
 
   TableName:
     Description: The single table.
