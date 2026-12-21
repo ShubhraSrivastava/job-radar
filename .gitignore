@@ -22,8 +22,12 @@ playwright-report/
 
 # AWS SAM
 .aws-sam/
-samconfig.toml
 packaged.yaml
+# infra/samconfig.toml IS committed: it holds the stack name, the region and the
+# non-secret parameters, and `resolve_s3` keeps any account-specific bucket out
+# of it. Per-developer overrides go in a separate file passed with
+# --config-file, which is what this pattern catches.
+samconfig.*.toml
 
 # local overrides
 *.local

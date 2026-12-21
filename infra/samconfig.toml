@@ -1,0 +1,45 @@
+version = 0.1
+
+# Deploy settings for Job Radar.
+#
+# No secrets here: the Adzuna credentials and the API's shared secret live in
+# SSM Parameter Store and are created by hand before the first deploy. This file
+# only names where the stack goes and which non-secret parameters it takes, which
+# is why it is committed rather than ignored.
+#
+# Use `sam deploy`, not `sam deploy --guided`: guided mode rewrites this file
+# with your account's artifact bucket, and `resolve_s3` exists so there is no
+# account-specific value in here at all. Per-developer overrides belong in a
+# samconfig.<name>.toml passed with --config-file; those are gitignored.
+
+[default.global.parameters]
+stack_name = "job-radar"
+region = "ap-south-1"               # Mumbai: nearest to the user and to the postings.
+
+[default.build.parameters]
+cached = true
+parallel = true
+
+[default.validate.parameters]
+lint = true
+
+[default.deploy.parameters]
+capabilities = "CAPABILITY_IAM"     # The stack creates four execution roles.
+resolve_s3 = true                   # SAM's own managed artifact bucket; no bucket to create.
+fail_on_empty_changeset = false
+confirm_changeset = true            # Never deploy without showing the diff first.
+parameter_overrides = [
+  # Replace with the distribution's own domain after the first deploy, then
+  # deploy again. It cannot reference the distribution directly: the API's CORS
+  # origin would depend on the distribution, which depends on nothing here, but
+  # pointing one at the other is a cycle CloudFormation refuses.
+  "DashboardOrigin=https://example.invalid",
+]
+
+[default.sync.parameters]
+watch = false                       # Nothing here should hot-reload into AWS.
+
+[default.local_invoke.parameters]
+# `npm run local:ingest` is the offline path and needs no Docker. This is here
+# only for invoking a single handler against a recorded event.
+skip_pull_image = true
