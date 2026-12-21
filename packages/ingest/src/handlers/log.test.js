@@ -1,0 +1,68 @@
+// @ts-check
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { createLogger, runId } from './log.js';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('createLogger', () => {
+  it('writes one JSON line per call', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    createLogger({ runId: 'abc12345', lambda: 'worker' }).info({ event: 'test', count: 3 });
+
+    expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toEqual({
+      level: 'info',
+      runId: 'abc12345',
+      lambda: 'worker',
+      event: 'test',
+      count: 3,
+    });
+  });
+
+  it('ties every line of an invocation together', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const logger = createLogger({ runId: 'abc12345' });
+
+    logger.info({ event: 'one' });
+    logger.info({ event: 'two' });
+
+    const ids = log.mock.calls.map((call) => JSON.parse(String(call[0])).runId);
+    expect(ids).toEqual(['abc12345', 'abc12345']);
+  });
+
+  it('sends warnings and errors to the right stream', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const logger = createLogger({});
+
+    logger.warn({ event: 'careful' });
+    logger.error({ event: 'broken' });
+
+    expect(JSON.parse(String(warn.mock.calls[0]?.[0])).level).toBe('warn');
+    expect(JSON.parse(String(error.mock.calls[0]?.[0])).level).toBe('error');
+  });
+
+  it('lets the event override a base field rather than writing both', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    createLogger({ source: 'adzuna' }).info({ source: 'greenhouse' });
+
+    expect(JSON.parse(String(log.mock.calls[0]?.[0])).source).toBe('greenhouse');
+  });
+});
+
+describe('runId', () => {
+  it('is eight characters, so log lines stay small', () => {
+    expect(runId(() => 0.123456789)).toHaveLength(8);
+  });
+
+  it('pads a short value rather than returning a stub', () => {
+    expect(runId(() => 0)).toBe('00000000');
+  });
+
+  it('differs between invocations', () => {
+    expect(runId()).not.toBe(runId());
+  });
+});
