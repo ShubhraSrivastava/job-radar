@@ -196,21 +196,26 @@ and how an adapter change is checked against the JSON it ends up producing.
 
 ## Security
 - Least-privilege IAM per Lambda (workers: DynamoDB write + SSM read for their keys; publisher: DynamoDB read + S3 write; api: DynamoDB access limited to USER#me).
-- Private S3 + CloudFront OAC. API protected by a shared-secret header, read from SSM at cold
-  start and compared timing-safely.
-  - **Known limit, decided at M3.** The dashboard is a static site, so for the browser to send
-    that header the secret has to be in the JavaScript bundle, where anyone who loads the page
-    can read it. The same is true of SigV4 without Cognito. It deters casual probing and
-    nothing more. The real fix is to put the Function URL behind the same CloudFront
-    distribution with OAC, so the browser sends no secret at all and only CloudFront can reach
-    the Lambda; that is an M4 decision and is noted there.
-  - The comparison hashes both sides with SHA-256 first and compares the two 32-byte digests, so
-    there is no length-mismatch branch. The earlier version handled a length mismatch by comparing
-    the presented value against itself, which still took time proportional to what the caller
-    sent — leaking exactly what the branch existed to hide.
-- `ALLOWED_ORIGIN` is required and may not be `*`. It used to default to `*`, which is the wrong
-  way round: combined with a secret the browser must carry, a wildcard lets any page on the
-  internet read and change the saved state. A missing origin now stops the deploy instead.
+- Private S3 + CloudFront OAC. The API is behind the **same** distribution at `/api/*`: its
+  Function URL is `AWS_IAM`, and the only principal allowed to invoke it is CloudFront,
+  restricted to this project's distribution by `SourceArn`. Calling the URL directly gets 403
+  from Lambda before any code runs.
+  - This replaced the shared-secret header M3 shipped. For a static site the browser has to carry
+    such a secret in its bundle, where anyone who loads the page can read it — so it only ever
+    guarded against someone finding the Function URL, which is exactly what the auth type now
+    does properly. Keeping both would have meant either a secret in the template or a pointless
+    one in the bundle, so the secret, its SSM parameter, its IAM grant and its timing-safe
+    comparison are all gone.
+  - **What this is not: a login.** Anyone who can open the dashboard can change its saved state,
+    because nothing here distinguishes one visitor from another. Accepted for a single-person
+    radar whose mutable state is "which adverts I marked interesting". A real boundary means
+    Cognito or CloudFront signed cookies; both cost more than this project is worth.
+- **No CORS headers, deliberately.** Same-origin requests need none, and their absence is what
+  stops another site writing here: a cross-origin PUT or DELETE carrying JSON always triggers a
+  preflight, and a preflight answered without `access-control-allow-origin` never becomes a
+  request. Adding permissive CORS back would open exactly the hole it looks like it closes.
+- Same origin also removed the two-pass deploy: nothing needs to be told the dashboard's URL, so
+  there is no placeholder-then-real-domain dance.
 - Every value that becomes a key is validated, not just decoded. The posting id in `PUT|DELETE
   /saved/{id}` is checked against `postingIdSchema` (`<source>:<externalId>`, bounded); before
   that, `PUT /saved/../../etc/passwd`, a five-thousand-character id and a single space were all
@@ -264,11 +269,20 @@ and how an adapter change is checked against the JSON it ends up producing.
   - publisher: `Query` and `GetItem` on the table, `PutObject` under `data/*` only, so a bug
     cannot overwrite the dashboard's own HTML in the same bucket.
   - api: `Query`, `PutItem`, `DeleteItem` restricted by `dynamodb:LeadingKeys` to `USER#me`, so
-    even with a leaked secret it cannot read a posting or a skill count.
+    it cannot read a posting or a skill count even if something else here is wrong. No SSM or
+    KMS grant at all, since there is no longer a secret to fetch.
 - The SSM parameters are referenced, never created: a SecureString cannot be created by
   CloudFormation without putting its value in the template.
 - Lambdas are bundled with esbuild, `@aws-sdk/*` marked external so the runtime's own copy is
-  used. `config/sources.json` is a static import rather than a file read for the same reason:
+  used. `CodeUri` is the workspace root, not `packages/ingest`: SAM copies only the `CodeUri`
+  tree and runs `npm install` in it, so a narrower root made npm try to fetch `@job-radar/core`
+  from the public registry.
+- Each AWS client lives in its own module under `src/aws/`. An external import cannot be
+  tree-shaken — the bundler cannot know whether importing it has side effects — so one module
+  exporting all four clients put all four into every bundle, and the API loaded the SQS and SSM
+  packages at each cold start to use neither. Now each function loads only what it calls:
+  dispatcher `client-sqs`; worker `client-dynamodb`, `client-ssm`, `lib-dynamodb`; publisher
+  `client-dynamodb`, `client-s3`, `lib-dynamodb`; api `client-dynamodb`, `lib-dynamodb`. `config/sources.json` is a static import rather than a file read for the same reason:
   a path relative to `import.meta.url` points outside the deployment package once the handler is
   bundled.
 

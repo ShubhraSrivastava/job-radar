@@ -243,21 +243,28 @@ aws ssm put-parameter --name /job-radar/adzuna/app-id --type SecureString --valu
 aws ssm put-parameter --name /job-radar/adzuna/app-key --type SecureString --value "<key>"
 ```
 
-```bash
-aws ssm put-parameter --name /job-radar/api-secret --type SecureString --value "$(openssl rand -hex 32)"
-```
-
 ### Validating the template without deploying
 
 ```bash
 cd infra && sam validate --lint
 ```
 
-### Deploying (M6, not yet done)
+There is no API secret to create: the saved-state API sits behind the same CloudFront
+distribution at `/api/*`, its Function URL accepts only signed requests from that
+distribution, and the browser sends nothing of its own.
 
-`DashboardOrigin` must name the dashboard's real origin and cannot be `*`. It also cannot
-reference the distribution from inside the template without a cycle, so the first deploy
-uses a placeholder and the second uses the distribution's own domain from the outputs.
+### Building and deploying (M6, not yet done)
+
+```bash
+cd infra && sam build
+```
+
+```bash
+cd infra && sam deploy
+```
+
+Every parameter has a usable default, and one deploy is enough — the dashboard and the API
+share an origin, so nothing needs to be told the distribution's domain after the fact.
 
 ### When something breaks
 
