@@ -66,3 +66,50 @@ describe('runId', () => {
     expect(runId()).not.toBe(runId());
   });
 });
+
+describe('createLogger: plain strings', () => {
+  /**
+   * @param {(log: ReturnType<typeof createLogger>) => void} use - what to log
+   * @returns {Record<string, unknown>} the parsed line
+   */
+  function capture(use) {
+    /** @type {string[]} */
+    const written = [];
+    const spy = vi.spyOn(console, 'warn').mockImplementation((/** @type {any} */ line) => {
+      written.push(line);
+    });
+    use(createLogger({ runId: 'abcd1234', lambda: 'worker' }));
+    spy.mockRestore();
+    return JSON.parse(written[0] ?? '{}');
+  }
+
+  it('wraps a string as a message instead of spreading it', () => {
+    // Spreading a string gives one key per character. Every "skipped N of M
+    // items" warning an adapter emitted used to arrive as a map of letters.
+    const line = capture((log) => log.warn('greenhouse: skipped 3 of 4 items'));
+
+    expect(line.message).toBe('greenhouse: skipped 3 of 4 items');
+    expect(line).not.toHaveProperty('0');
+  });
+
+  it('keeps the base fields alongside a string message', () => {
+    const line = capture((log) => log.warn('something'));
+    expect(line).toMatchObject({ level: 'warn', runId: 'abcd1234', lambda: 'worker' });
+  });
+
+  it('produces a line with four keys, not fifty-seven', () => {
+    const line = capture((log) => log.warn('greenhouse: skipped 3 of 4 items'));
+    expect(Object.keys(line)).toEqual(['level', 'runId', 'lambda', 'message']);
+  });
+
+  it('still spreads an object event', () => {
+    const line = capture((log) => log.warn({ event: 'greenhouse.board_failed', board: 'stripe' }));
+    expect(line).toMatchObject({ event: 'greenhouse.board_failed', board: 'stripe' });
+    expect(line).not.toHaveProperty('message');
+  });
+
+  it('handles an empty string without inventing keys', () => {
+    const line = capture((log) => log.warn(''));
+    expect(line.message).toBe('');
+  });
+});

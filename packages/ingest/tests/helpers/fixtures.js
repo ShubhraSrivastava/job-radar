@@ -61,11 +61,17 @@ export const FIXED_NOW = new Date('2026-12-20T10:00:00.000Z');
 export function recordingLogger() {
   /** @type {string[]} */
   const warnings = [];
+  /** @type {unknown[]} */
+  const events = [];
   return {
     warnings,
+    // The raw values as well as their string form: an adapter may log a plain
+    // string or a structured event, and `String({})` throws away the latter.
+    events,
     /** @param {...unknown} args - the message */
     warn(...args) {
       warnings.push(args.map(String).join(' '));
+      events.push(...args);
     },
   };
 }

@@ -11,15 +11,21 @@
 
 /**
  * @param {object} base - fields added to every line
- * @returns {{ info: (event: Record<string, unknown>) => void, warn: (event: Record<string, unknown>) => void, error: (event: Record<string, unknown>) => void }} the logger
+ * @returns {{ info: (event: Record<string, unknown> | string) => void, warn: (event: Record<string, unknown> | string) => void, error: (event: Record<string, unknown> | string) => void }} the logger
  */
 export function createLogger(base) {
   /**
    * @param {'info' | 'warn' | 'error'} level - the level
-   * @returns {(event: Record<string, unknown>) => void} the log function
+   * @returns {(event: Record<string, unknown> | string) => void} the log function
    */
   const at = (level) => (event) => {
-    const line = JSON.stringify({ level, ...base, ...event });
+    // A string is wrapped, not spread. The adapters take `Pick<Console, 'warn'>`
+    // and log plain strings, while this logger takes an object — and spreading a
+    // string yields one key per character. Every "skipped N of M items" warning
+    // a worker has ever emitted was a 57-key map of single letters; the `any` in
+    // the Adapter typedef is why the checker never said so.
+    const fields = typeof event === 'string' ? { message: event } : event;
+    const line = JSON.stringify({ level, ...base, ...fields });
     if (level === 'error') {
       console.error(line);
     } else if (level === 'warn') {
