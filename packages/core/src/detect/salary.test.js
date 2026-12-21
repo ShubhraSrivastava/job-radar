@@ -165,6 +165,64 @@ describe('parseSalaryText: bound direction', () => {
   });
 });
 
+describe('parseSalaryText: the period comes from the nearest wording', () => {
+  // Regression: the period used to be scanned across the whole text in a fixed
+  // hour-to-year order, so any stray "hourly" or "weekly" anywhere in a
+  // description relabelled the salary. "Hourly standups. Pay is ₹25,00,000 per
+  // annum" parsed as ₹25 lakh per hour.
+  it.each([
+    [
+      'a stray "weekly" earlier in the text',
+      'Campaigns go live weekly. Salary: ₹45,000 per month.',
+      'month',
+    ],
+    [
+      'a stray "hourly" earlier in the text',
+      'Hourly standups. Pay is ₹25,00,000 per annum.',
+      'year',
+    ],
+    ['a stray "daily" earlier in the text', 'Daily deploys. CTC 30 LPA.', 'year'],
+    ['a stray "yearly" further along', '₹45,000 per month, reviewed yearly.', 'month'],
+  ])('ignores %s', (_label, text, expected) => {
+    expect(parseSalaryText(text)?.period).toBe(expected);
+  });
+
+  it.each([
+    ['monthly before the figure', 'Monthly salary of ₹45,000.', 'month'],
+    ['per annum before the figure', 'Per annum compensation of ₹25,00,000.', 'year'],
+  ])('reads %s', (_label, text, expected) => {
+    expect(parseSalaryText(text)?.period).toBe(expected);
+  });
+
+  it('falls back to year when the only period word is out of range', () => {
+    const text =
+      'Daily standups, weekly demos, and a good deal of other text in between here. ₹25,00,000.';
+    expect(parseSalaryText(text)?.period).toBe('year');
+  });
+
+  it('lets the LPA unit outrank nearby prose, since it states the period itself', () => {
+    expect(parseSalaryText('Monthly reviews. Package is 24 LPA.')).toEqual({
+      min: 2_400_000,
+      max: 2_400_000,
+      currency: 'INR',
+      period: 'year',
+    });
+  });
+
+  it('reads an hourly contract rate', () => {
+    expect(parseSalaryText('Contract at ₹2,500 per hour.')).toEqual({
+      min: 2_500,
+      max: 2_500,
+      currency: 'INR',
+      period: 'hour',
+    });
+  });
+
+  it('does not read "pm" out of the middle of a word', () => {
+    expect(parseSalaryText('Stipend of ₹45,000 for the apm cohort.')?.period).toBe('year');
+  });
+});
+
 describe('parseSalaryText: rejects non-salary numbers', () => {
   it.each([
     ['no figure at all', 'Competitive salary and meaningful equity.'],
@@ -186,9 +244,10 @@ describe('parseSalaryText: rejects non-salary numbers', () => {
     expect(parseSalaryText(/** @type {never} */ (value))).toBeNull();
   });
 
-  it('finds the salary inside a full description', () => {
+  it('finds the salary inside a full description that also names other periods', () => {
     const description =
       'Senior Fullstack Engineer, Bengaluru. 5+ years of experience with React and Node.js. ' +
+      'We run daily standups and weekly demos. Hourly on-call rota shared across the team. ' +
       'Compensation: ₹28,00,000 - ₹42,00,000 per annum plus equity. Team of 40.';
     expect(parseSalaryText(description)).toEqual({
       min: 2_800_000,
