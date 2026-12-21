@@ -29,6 +29,16 @@ import { createLogger, runId } from './log.js';
  * which is exactly what the URL auth type now does properly. Keeping both would
  * have meant a secret in the template, or a pointless one in the bundle.
  *
+ * ## Writes must carry a body hash
+ *
+ * OAC signs the request but not the body, and AWS is explicit that "Lambda
+ * doesn't support unsigned payloads": a `PUT` arrives signed only if the browser
+ * sent `x-amz-content-sha256` holding the SHA-256 of the body. Without it the
+ * authorizer answers 403 and nothing below runs. The dashboard does this in
+ * `packages/web/src/api/saved.js`; the `/api/*` behaviour forwards the header.
+ * Nothing in this file or its tests can detect the omission, which is why it is
+ * written down in both places and in DESIGN.md.
+ *
  * ## What it is not
  *
  * This is not a login. Anyone who can open the dashboard can change its saved
