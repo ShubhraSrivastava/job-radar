@@ -70,7 +70,7 @@ Full design, including the DynamoDB key schema and the JSON contracts:
 packages/core     schemas, skills dictionary, extractors, shared helpers
 packages/ingest   Lambda handlers, source adapters, local runner
 packages/web      React dashboard
-infra/            SAM template
+infra/            SAM template, and the one test that runs its CloudFront Function
 config/           sources.json (sources, queries, board tokens)
 ```
 
@@ -102,17 +102,20 @@ fixtures and the dashboard runs on generated sample data until M6.
 
 ## Scripts
 
-| Script                  | What it does                                    |
-| ----------------------- | ----------------------------------------------- |
-| `npm test`              | Run the full Vitest suite once                  |
-| `npm run test:watch`    | Watch mode                                      |
-| `npm run test:coverage` | Coverage report (text + lcov)                   |
-| `npm run lint`          | ESLint across the monorepo                      |
-| `npm run lint:fix`      | ESLint with autofix                             |
-| `npm run format`        | Prettier write                                  |
-| `npm run format:check`  | Prettier check (what CI runs)                   |
-| `npm run typecheck`     | `tsc --noEmit` over the JSDoc-annotated sources |
-| `npm run local:ingest`  | Run the whole pipeline locally, no AWS account  |
+| Script                   | What it does                                    |
+| ------------------------ | ----------------------------------------------- |
+| `npm test`               | Run the full Vitest suite once                  |
+| `npm run test:watch`     | Watch mode                                      |
+| `npm run test:coverage`  | Coverage report (text + lcov)                   |
+| `npm run lint`           | ESLint across the monorepo                      |
+| `npm run lint:fix`       | ESLint with autofix                             |
+| `npm run format`         | Prettier write                                  |
+| `npm run format:check`   | Prettier check (what CI runs)                   |
+| `npm run typecheck`      | `tsc --noEmit` over the JSDoc-annotated sources |
+| `npm run local:ingest`   | Run the whole pipeline locally, no AWS account  |
+| `npm run infra:validate` | `sam validate --lint` on the template           |
+| `npm run infra:build`    | `sam build` with the pinned esbuild on `PATH`   |
+| `npm run infra:deploy`   | `sam deploy` (M6, with an AWS account)          |
 
 ## Milestones
 
@@ -246,7 +249,7 @@ aws ssm put-parameter --name /job-radar/adzuna/app-key --type SecureString --val
 ### Validating the template without deploying
 
 ```bash
-cd infra && sam validate --lint
+npm run infra:validate
 ```
 
 There is no API secret to create: the saved-state API sits behind the same CloudFront
@@ -256,12 +259,18 @@ distribution, and the browser sends nothing of its own.
 ### Building and deploying (M6, not yet done)
 
 ```bash
-cd infra && sam build
+npm run infra:build
 ```
 
 ```bash
-cd infra && sam deploy
+npm run infra:deploy
 ```
+
+**Run these through npm, not as `cd infra && sam build`.** SAM shells out to whichever
+`esbuild` is on `PATH`, and a bare `sam build` fails with _"Cannot find esbuild"_ because the
+pinned copy lives in `node_modules/.bin`. npm puts that directory on `PATH` for the duration of
+a script, so the build uses exactly the version in `package-lock.json` and nothing has to be
+installed globally.
 
 Every parameter has a usable default, and one deploy is enough — the dashboard and the API
 share an origin, so nothing needs to be told the distribution's domain after the fact.
@@ -278,6 +287,15 @@ share an origin, so nothing needs to be told the distribution's domain after the
 - **A source shows `disabled`.** It is switched off in `config/sources.json`. Not a fault.
 - **The DLQ alarm fired.** A source failed three attempts. The message body is just a
   source name, so the useful detail is in that worker's logs, filtered by `runId`.
+- **Marking a job saved or applied returns 403.** The API Lambda is never reached: CloudFront
+  signs the request but not its body, and Lambda refuses an unsigned payload. The browser must
+  send `x-amz-content-sha256` holding the SHA-256 of the exact body — see
+  `packages/web/src/api/saved.js`. If the API's own logs show nothing for the request, this is
+  why.
+- **A dashboard link returns 403 instead of the app.** The `SpaRouterFunction` CloudFront
+  Function rewrites extensionless paths to `/index.html`. Check it is published and associated
+  with the default behaviour as a `viewer-request` function; a deep link cannot work without it,
+  because S3 answers a missing key with 403.
 
 ## License
 

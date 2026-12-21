@@ -216,6 +216,22 @@ and how an adapter change is checked against the JSON it ends up producing.
   request. Adding permissive CORS back would open exactly the hole it looks like it closes.
 - Same origin also removed the two-pass deploy: nothing needs to be told the dashboard's URL, so
   there is no placeholder-then-real-domain dance.
+- **Every write carries `x-amz-content-sha256`.** OAC signs the request but not the body, and AWS
+  is explicit in *Restrict access to an AWS Lambda function URL origin*: "If you use PUT or POST
+  methods with your Lambda function URL, your users must compute the SHA256 of the body and
+  include the payload hash value of the request body in the `x-amz-content-sha256` header when
+  sending the request to CloudFront. Lambda doesn't support unsigned payloads." Without the
+  header a `PUT` is refused at the authorizer before any of our code runs — so the one feature
+  the API exists for would not have worked. `packages/web/src/api/saved.js` computes it with
+  `crypto.subtle`; the `/api/*` behaviour already forwards it, since
+  AllViewerExceptHostHeader passes every viewer header but `Host`.
+  - Found by reading that page, not by deploying. Nothing local reproduces it: the handler tests
+    call the function directly, and `sam validate` has no opinion on runtime signing.
+  - AWS documents the requirement for PUT and POST and says nothing about DELETE, so `DELETE`
+    sends the hash of its own empty body, which is right either way.
+  - The browser also rejects a reply whose content type is not JSON. That is what the old error
+    rewrite produced, and a wrong content type still means something upstream is answering for
+    the API.
 - Every value that becomes a key is validated, not just decoded. The posting id in `PUT|DELETE
   /saved/{id}` is checked against `postingIdSchema` (`<source>:<externalId>`, bounded); before
   that, `PUT /saved/../../etc/passwd`, a five-thousand-character id and a single space were all
@@ -244,8 +260,20 @@ and how an adapter change is checked against the JSON it ends up producing.
 - S3: private, versioned, all public access blocked, readable only by this distribution through
   Origin Access Control with an `AWS:SourceArn` condition. Old versions expire after 30 days, so
   rollback is possible without paying to keep every daily document forever.
-- CloudFront: HTTP/2 and 3, the managed CachingOptimized policy, 403 and 404 rewritten to
-  `index.html` for client-side routing.
+- CloudFront: HTTP/2 and 3, the managed CachingOptimized policy on the dashboard, CachingDisabled
+  on `/api/*`.
+- **Client-side routing is a CloudFront Function, not a `CustomErrorResponses` rule.** Mapping
+  403 and 404 onto `index.html` with a 200 is the usual trick and was the first version here. It
+  is wrong on a distribution that also serves an API: `CustomErrorResponses` is
+  distribution-wide, so the API's own 404, and any 403 from the Function URL's authorizer,
+  reached the browser as `200 OK` carrying a page of HTML where the JSON should be. A rejected
+  write looked like a successful one. A `viewer-request` function on the default behaviour alone
+  rewrites extensionless paths to `/index.html` and leaves `/api/*` untouched, so both sides now
+  report their real status. 2M invocations a month are free and this serves a few hundred;
+  $0.10/million beyond that. The one metered resource in the stack, approved before adding.
+  - The rewrite cannot be dropped instead: the bucket policy grants `s3:GetObject` without
+    `s3:ListBucket`, so S3 answers a missing key with 403, and that 403 is what every dashboard
+    deep link looks like.
 - SQS: an ingest queue with a 14-day dead-letter queue behind it, `maxReceiveCount` 3, and a
   visibility timeout six times the worker's own. `BatchSize: 1`, so one slow source never delays
   another, with `ReportBatchItemFailures` — without which the handler's `batchItemFailures` is
@@ -282,8 +310,9 @@ and how an adapter change is checked against the JSON it ends up producing.
   exporting all four clients put all four into every bundle, and the API loaded the SQS and SSM
   packages at each cold start to use neither. Now each function loads only what it calls:
   dispatcher `client-sqs`; worker `client-dynamodb`, `client-ssm`, `lib-dynamodb`; publisher
-  `client-dynamodb`, `client-s3`, `lib-dynamodb`; api `client-dynamodb`, `lib-dynamodb`. `config/sources.json` is a static import rather than a file read for the same reason:
-  a path relative to `import.meta.url` points outside the deployment package once the handler is
+  `client-dynamodb`, `client-s3`, `lib-dynamodb`; api `client-dynamodb`, `lib-dynamodb`.
+- `config/sources.json` is a static import rather than a file read for the same reason: a path
+  relative to `import.meta.url` points outside the deployment package once the handler is
   bundled.
 
 ## Evolution
