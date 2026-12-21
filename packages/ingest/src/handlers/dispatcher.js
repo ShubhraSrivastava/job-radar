@@ -2,7 +2,7 @@
 
 import { SendMessageBatchCommand } from '@aws-sdk/client-sqs';
 
-import { createSqsClient } from '../aws/clients.js';
+import { createSqsClient } from '../aws/sqs.js';
 import { loadSourcesConfig, sourceTasks } from '../config/load-sources.js';
 import { dispatcherEnv } from '../env.js';
 import { createLogger, runId } from './log.js';

@@ -3,7 +3,8 @@
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { allSkills } from '@job-radar/core';
 
-import { createDocumentClient, createS3Client } from '../aws/clients.js';
+import { createDocumentClient } from '../aws/dynamodb.js';
+import { createS3Client } from '../aws/s3.js';
 import { loadSourcesConfig } from '../config/load-sources.js';
 import { publisherEnv } from '../env.js';
 import {

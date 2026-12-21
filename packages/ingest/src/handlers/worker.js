@@ -4,7 +4,8 @@ import { sourceSlugSchema } from '@job-radar/core';
 import { z } from 'zod';
 
 import { adapterFor } from '../adapters/index.js';
-import { createDocumentClient, createSsmClient } from '../aws/clients.js';
+import { createDocumentClient } from '../aws/dynamodb.js';
+import { createSsmClient } from '../aws/ssm.js';
 import { adzunaCredentials } from '../aws/params.js';
 import { loadSourcesConfig } from '../config/load-sources.js';
 import { workerEnv } from '../env.js';

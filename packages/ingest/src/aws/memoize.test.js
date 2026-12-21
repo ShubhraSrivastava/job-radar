@@ -2,13 +2,11 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import {
-  createDocumentClient,
-  createS3Client,
-  createSqsClient,
-  createSsmClient,
-  resetClients,
-} from './clients.js';
+import { createDocumentClient } from './dynamodb.js';
+import { resetClients } from './memoize.js';
+import { createS3Client } from './s3.js';
+import { createSqsClient } from './sqs.js';
+import { createSsmClient } from './ssm.js';
 
 afterEach(() => {
   resetClients();
