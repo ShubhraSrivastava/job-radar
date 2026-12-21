@@ -2,6 +2,7 @@
 
 import { z } from 'zod';
 
+import { WORK_MODES } from '../detect/remote.js';
 import { SALARY_PERIODS } from '../detect/salary.js';
 import { SENIORITY_LEVELS } from '../detect/seniority.js';
 
@@ -46,9 +47,22 @@ const basePostingObject = z.object({
   location: z.string().max(200),
   city: z.string().max(100).nullable(),
   remote: z.boolean().nullable(),
+  /**
+   * The three-way answer, kept because Lever states it outright in
+   * `workplaceType`. `remote` above is this flattened for filtering.
+   */
+  workMode: z.enum(WORK_MODES).default('unknown'),
   seniority: z.enum(SENIORITY_LEVELS),
   salary: salarySchema.nullable(),
   description: z.string().max(MAX_DESCRIPTION_LENGTH),
+  /**
+   * True when the source itself cut the description short, as Adzuna does at
+   * 500 characters. Skills are read out of the description, so a truncated one
+   * yields fewer of them — not because the job wants fewer, but because we
+   * cannot see the rest of the advert. Recorded so the dashboard can say so
+   * rather than quietly under-counting that source.
+   */
+  descriptionTruncatedBySource: z.boolean().default(false),
   skills: z.array(z.string().min(1)).max(100),
   url: z.url(),
   postedAt: instantSchema,

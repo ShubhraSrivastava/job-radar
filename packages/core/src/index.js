@@ -46,5 +46,21 @@ export {
 export { extractSkills } from './skills/extract-skills.js';
 
 export { SENIORITY_LEVELS, detectSeniority, yearsOfExperience } from './detect/seniority.js';
-export { detectRemote } from './detect/remote.js';
+export { WORK_MODES, detectRemote, detectWorkMode, remoteFromWorkMode } from './detect/remote.js';
 export { SALARY_PERIODS, normalizeSalary, parseSalaryText } from './detect/salary.js';
+
+/**
+ * Type-only re-exports.
+ *
+ * A JSDoc `@typedef` in a module is part of that module's exported types, so
+ * declaring them here lets consumers write `import('@job-radar/core').Posting`
+ * instead of reaching past the package's `exports` map into `src/`.
+ */
+
+/** @typedef {import('./schemas/posting.js').Posting} Posting */
+/** @typedef {import('./schemas/posting.js').PublishedPosting} PublishedPosting */
+/** @typedef {import('./schemas/posting.js').Salary} Salary */
+/** @typedef {import('./detect/remote.js').WorkMode} WorkMode */
+/** @typedef {import('./detect/seniority.js').Seniority} Seniority */
+/** @typedef {import('./skills/dictionary.js').CompiledDictionary} CompiledDictionary */
+/** @typedef {import('./skills/dictionary.js').SkillsDictionary} SkillsDictionary */
