@@ -110,6 +110,10 @@ export default [
     },
     rules: {
       'no-await-in-loop': 'off',
+      // A test double standing in for an async interface has to return a
+      // promise, and padding it with a pointless `await` to satisfy the rule
+      // would make the stubs harder to read, not safer.
+      'require-await': 'off',
     },
   },
 
