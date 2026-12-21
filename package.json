@@ -20,7 +20,10 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc -p jsconfig.json --noEmit",
-    "local:ingest": "node packages/ingest/src/local/run-ingest.js"
+    "local:ingest": "node packages/ingest/src/local/run-ingest.js",
+    "infra:validate": "cd infra && sam validate --lint",
+    "infra:build": "cd infra && sam build",
+    "infra:deploy": "cd infra && sam deploy"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
