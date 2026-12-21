@@ -35,7 +35,8 @@ them, so adding a field stays backwards compatible and only a meaning change bum
 - trends.json: { contractVersion, generatedAt, windowDays, skills: [{ skill, total, change30d, series: [{ date, count }] }] }
   - change30d is a ratio (0.5 = +50%) or null when there is no earlier period; the series is dense, with explicit zeros.
 - meta.json: { contractVersion, generatedAt, sources: [{ source, lastSuccessAt, lastRunCount, status, error? }] }
-  - status is ok | stale | failed: stale means the last run failed and the data shown is the previous good run's; failed means the source has never succeeded.
+  - status is ok | stale | failed | disabled: stale means the last run failed and the data shown is the previous good run's; failed means the source has never succeeded; disabled means it is switched off in `config/sources.json` and was never asked to run.
+  - `disabled` was added after M3 review. Without it a source you had deliberately switched off was published as `failed` — the same word the panel uses for a broken adapter — which trains you to ignore the panel. It is taken from the config, not the table, so switching a source off shows up on the next publish without it having to run first.
 - If a source fails, keep its last good data and mark it stale in meta.json.
 - All date keys are UTC. A key that shifted with the viewer's offset would file one posting under two days.
 
@@ -73,8 +74,14 @@ them, so adding a field stays backwards compatible and only a meaning change bum
 - The return is `{ postings, stats }`, not a bare array. `stats` counts requests, items received,
   items skipped (with a reason each) and duplicates, which is what `meta.json` needs to report a
   source as ok, stale or failed.
-- A malformed item is skipped and counted; a malformed *envelope* throws. One bad record is a feed
-  quirk, a bad envelope means the API changed.
+- A malformed item is skipped and counted; a malformed *envelope* fails that request. One bad
+  record is a feed quirk, a bad envelope means the API changed.
+- Where a source is a list of independent endpoints, one dead endpoint does not fail the source.
+  Greenhouse is seven company boards; of the fifteen slugs checked while writing the adapter,
+  eight already 404ed, so a board being retired is the normal case. A failing board is recorded in
+  `stats.reasons`, logged, and skipped. The source fails only when **every** board failed — which
+  is a real outage and should go stale and be retried. Adzuna keeps aborting on the first failed
+  query on purpose: its failures are the key or the quota, so they affect every query anyway.
 - All three funnel through `normalize/posting.js`, so "normalized" means one thing: one id scheme,
   one set of detectors over the same text, one zod gate.
 - Skills, seniority and work mode are read from the **full** description; the 4000-character cap
@@ -120,8 +127,10 @@ them, so adding a field stays backwards compatible and only a meaning change bum
 - **Worker** (SQS): one message is one source. Failures are returned as
   `batchItemFailures`, so only the failing source is retried and the healthy sources in the
   same batch are not re-fetched. An unparseable message is reported as failed without being
-  retried, since it will never parse. A source that is disabled by the time its message
-  arrives does nothing and reports success.
+  retried, since it will never parse. The body is validated with zod, not just JSON-parsed: a
+  message naming no source, or a non-string source, used to become the string `"null"`, run the
+  whole failure path and leave a permanent `SOURCE#null` row behind. A source that is disabled by
+  the time its message arrives does nothing and reports success.
 - **Publisher** (scheduled, ~30 min later): reads only. It never writes to the table, so
   re-running it is always safe and is the first thing to try when the dashboard looks wrong.
   All three documents are built and validated before any is written: a half-published set —
@@ -170,6 +179,12 @@ and how an adapter change is checked against the JSON it ends up producing.
 
 ## Reliability
 - Per-source isolation: a failing source never blocks others; retries with backoff; DLQ alarm.
+- Isolation goes one level deeper where a source is several independent endpoints: one dead
+  Greenhouse board does not take the other six with it. See Adapters.
+- AWS clients and the parsed `config/sources.json` are built once per container and reused. Lambda
+  keeps a warm container between invocations, and a client owns an HTTPS connection pool, so
+  building one per invocation throws the pool away and pays for a fresh TLS handshake each time.
+  The cached config is deeply frozen, because it is now shared across invocations.
 - Idempotent writes and counts; re-running a day causes no duplicates.
 - Reserved concurrency 2-3 on workers (rate limits and cost cap).
 - Alarms: DLQ depth > 0, Lambda errors, "no new data in 36 hours".
@@ -184,6 +199,17 @@ and how an adapter change is checked against the JSON it ends up producing.
     nothing more. The real fix is to put the Function URL behind the same CloudFront
     distribution with OAC, so the browser sends no secret at all and only CloudFront can reach
     the Lambda; that is an M4 decision and is noted there.
+  - The comparison hashes both sides with SHA-256 first and compares the two 32-byte digests, so
+    there is no length-mismatch branch. The earlier version handled a length mismatch by comparing
+    the presented value against itself, which still took time proportional to what the caller
+    sent — leaking exactly what the branch existed to hide.
+- `ALLOWED_ORIGIN` is required and may not be `*`. It used to default to `*`, which is the wrong
+  way round: combined with a secret the browser must carry, a wildcard lets any page on the
+  internet read and change the saved state. A missing origin now stops the deploy instead.
+- Every value that becomes a key is validated, not just decoded. The posting id in `PUT|DELETE
+  /saved/{id}` is checked against `postingIdSchema` (`<source>:<externalId>`, bounded); before
+  that, `PUT /saved/../../etc/passwd`, a five-thousand-character id and a single space were all
+  accepted and written straight into the user's partition as sort keys.
 - No secrets or full posting bodies in logs; structured JSON logs with a run ID.
 
 ## Frontend
