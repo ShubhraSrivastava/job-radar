@@ -1,0 +1,16 @@
+{
+  "name": "@job-radar/ingest",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Source adapters, Lambda handlers (dispatcher, worker, publisher, api) and the local runner.",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@job-radar/core": "*"
+  },
+  "files": [
+    "src"
+  ]
+}

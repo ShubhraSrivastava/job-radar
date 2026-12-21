@@ -1,0 +1,13 @@
+{
+  "name": "@job-radar/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "React dashboard (Vite). Wired in M0, implemented in M5.",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@job-radar/core": "*"
+  }
+}

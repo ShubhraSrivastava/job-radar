@@ -1,0 +1,13 @@
+{
+  "name": "@job-radar/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared schemas, skills dictionary, extractors and helpers.",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src"
+  ]
+}
