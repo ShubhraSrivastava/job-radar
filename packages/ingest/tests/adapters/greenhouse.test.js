@@ -331,7 +331,9 @@ describe('fetchPostings: malformed items', () => {
 });
 
 describe('fetchPostings: HTTP errors', () => {
-  it('propagates a 404, which is what a wrong board token gives', async () => {
+  it('fails when the only configured board 404s', async () => {
+    // One board configured means one board failing is every board failing, so
+    // the source is genuinely down and must say so.
     await expect(
       run([
         new HttpError({
@@ -340,13 +342,94 @@ describe('fetchPostings: HTTP errors', () => {
           detail: 'Job not found',
         }),
       ]),
-    ).rejects.toMatchObject({ status: 404 });
+    ).rejects.toThrow(/every board failed/);
   });
 
-  it('stops at the first failing board rather than reporting a partial day as whole', async () => {
+  it('keeps going past a dead board and returns the boards that worked', async () => {
+    const fetchJson = stubFetchJson([
+      new HttpError({ status: 500, url: boardUrl('databricks') }),
+      loadFixture('greenhouse-jobs.json'),
+    ]);
+
+    const result = await fetchPostings(
+      config({
+        boards: [
+          { token: 'databricks', company: 'Databricks' },
+          { token: 'figma', company: 'Figma' },
+        ],
+      }),
+      { fetchJson, now: FIXED_NOW, logger: recordingLogger() },
+    );
+
+    // Both boards were attempted, and the live one's postings came through.
+    expect(fetchJson.calls).toHaveLength(2);
+    expect(result.postings.length).toBeGreaterThan(0);
+    expect(result.postings.every((posting) => posting.company === 'Figma')).toBe(true);
+  });
+
+  it('names the dead board in the skip reasons so the failure is not silent', async () => {
+    const fetchJson = stubFetchJson([
+      new HttpError({ status: 500, url: boardUrl('databricks') }),
+      loadFixture('greenhouse-jobs.json'),
+    ]);
+
+    const result = await fetchPostings(
+      config({
+        boards: [
+          { token: 'databricks', company: 'Databricks' },
+          { token: 'figma', company: 'Figma' },
+        ],
+      }),
+      { fetchJson, now: FIXED_NOW, logger: recordingLogger() },
+    );
+
+    expect(result.stats.reasons.some((reason) => reason.includes('databricks'))).toBe(true);
+  });
+
+  it('warns about a dead board', async () => {
+    const fetchJson = stubFetchJson([
+      new HttpError({ status: 500, url: boardUrl('databricks') }),
+      loadFixture('greenhouse-jobs.json'),
+    ]);
+    const logger = recordingLogger();
+
+    await fetchPostings(
+      config({
+        boards: [
+          { token: 'databricks', company: 'Databricks' },
+          { token: 'figma', company: 'Figma' },
+        ],
+      }),
+      { fetchJson, now: FIXED_NOW, logger },
+    );
+
+    expect(logger.warnings.some((line) => /databricks/.test(line))).toBe(true);
+  });
+
+  it('does not count a dead board towards received', async () => {
     const fetchJson = stubFetchJson([
       new HttpError({ status: 500, url: boardUrl('databricks') }),
       loadFixture('greenhouse-empty.json'),
+    ]);
+
+    const result = await fetchPostings(
+      config({
+        boards: [
+          { token: 'databricks', company: 'Databricks' },
+          { token: 'figma', company: 'Figma' },
+        ],
+      }),
+      { fetchJson, now: FIXED_NOW, logger: recordingLogger() },
+    );
+
+    // Two requests were made; only the one that answered contributed items.
+    expect(result.stats).toMatchObject({ requests: 2, received: 0 });
+  });
+
+  it('fails only when every board failed, naming them all', async () => {
+    const fetchJson = stubFetchJson([
+      new HttpError({ status: 500, url: boardUrl('databricks') }),
+      new HttpError({ status: 404, url: boardUrl('stripe') }),
     ]);
 
     await expect(
@@ -359,8 +442,28 @@ describe('fetchPostings: HTTP errors', () => {
         }),
         { fetchJson, now: FIXED_NOW, logger: recordingLogger() },
       ),
-    ).rejects.toBeInstanceOf(HttpError);
+    ).rejects.toThrow(/every board failed \(databricks, stripe\)/);
 
-    expect(fetchJson.calls).toHaveLength(1);
+    // Every board was tried before giving up, rather than stopping at the first.
+    expect(fetchJson.calls).toHaveLength(2);
+  });
+
+  it('tolerates a board whose envelope is the wrong shape', async () => {
+    const fetchJson = stubFetchJson([{ meta: { total: 0 } }, loadFixture('greenhouse-jobs.json')]);
+
+    const result = await fetchPostings(
+      config({
+        boards: [
+          { token: 'databricks', company: 'Databricks' },
+          { token: 'figma', company: 'Figma' },
+        ],
+      }),
+      { fetchJson, now: FIXED_NOW, logger: recordingLogger() },
+    );
+
+    expect(result.postings.length).toBeGreaterThan(0);
+    expect(result.stats.reasons.some((reason) => /unexpected response shape/.test(reason))).toBe(
+      true,
+    );
   });
 });

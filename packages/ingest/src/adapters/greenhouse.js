@@ -100,23 +100,46 @@ export async function fetchPostings(config, deps) {
   /** @type {import('./adzuna.js').FetchStats} */
   const stats = { requests: 0, received: 0, skipped: 0, duplicates: 0, reasons: [] };
 
+  /** @type {string[]} */
+  const failedBoards = [];
+
   for (const board of config.boards) {
     stats.requests += 1;
-    // eslint-disable-next-line no-await-in-loop -- requests go one at a time, so the rate limiter and the API both hold
-    const body = await get(
-      boardUrl(board.token),
-      { timeoutMs: config.defaults.timeoutMs, maxRetries: config.defaults.maxRetries },
-      { waitTurn, logger },
-    );
 
-    const parsed = greenhouseResponseSchema.safeParse(body);
-    if (!parsed.success) {
-      throw new Error(`greenhouse board "${board.token}" returned an unexpected response shape`);
+    // Assigned in the try and used only after it; the catch always continues.
+    /** @type {import('zod').infer<typeof greenhouseResponseSchema>} */
+    let parsed;
+    try {
+      // eslint-disable-next-line no-await-in-loop -- requests go one at a time, so the rate limiter and the API both hold
+      const body = await get(
+        boardUrl(board.token),
+        { timeoutMs: config.defaults.timeoutMs, maxRetries: config.defaults.maxRetries },
+        { waitTurn, logger },
+      );
+
+      const result = greenhouseResponseSchema.safeParse(body);
+      if (!result.success) {
+        throw new Error(`unexpected response shape`);
+      }
+      parsed = result.data;
+    } catch (error) {
+      // One board is one company. Boards are retired without notice — of the
+      // slugs checked while writing this adapter, eight of fifteen already
+      // 404ed — so letting one dead board abort the loop would throw away every
+      // board after it and mark the whole source stale.
+      failedBoards.push(board.token);
+      stats.reasons.push(
+        `greenhouse board "${board.token}" failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      logger.warn(`greenhouse: board "${board.token}" failed, continuing with the rest`);
+      continue;
     }
 
-    stats.received += parsed.data.jobs.length;
+    stats.received += parsed.jobs.length;
 
-    for (const item of parsed.data.jobs) {
+    for (const item of parsed.jobs) {
       const job = greenhouseJobSchema.safeParse(item);
       if (!job.success) {
         stats.skipped += 1;
@@ -170,6 +193,17 @@ export async function fetchPostings(config, deps) {
 
   if (stats.skipped > 0) {
     logger.warn(`greenhouse: skipped ${stats.skipped} of ${stats.received} items`);
+  }
+
+  // Tolerating a dead board must not mean tolerating a dead API. If nothing
+  // answered, this is a real failure and the worker should say so: the source
+  // goes stale, the message is retried, and meta.json stops claiming it is fine.
+  if (failedBoards.length > 0 && failedBoards.length === config.boards.length) {
+    throw new Error(
+      `greenhouse: every board failed (${failedBoards.join(', ')}); last reason: ${
+        stats.reasons.at(-1) ?? 'unknown'
+      }`,
+    );
   }
 
   return { postings, stats };
