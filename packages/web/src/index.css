@@ -1,0 +1,59 @@
+@import 'tailwindcss';
+
+/*
+ * Tailwind 4 configures through CSS rather than a JS config file.
+ *
+ * Only two things are set here. The palette is deliberately small: a dashboard
+ * read every morning should be legible before it is pretty, and a chart's colour
+ * has to mean something, so the series colours are named rather than picked per
+ * component.
+ */
+@theme {
+  --color-ink: oklch(0.21 0.02 260);
+  --color-muted: oklch(0.52 0.02 260);
+  --color-line: oklch(0.91 0.01 260);
+  --color-surface: oklch(0.99 0.002 260);
+  --color-raised: oklch(1 0 0);
+
+  --color-accent: oklch(0.55 0.17 255);
+  --color-rising: oklch(0.58 0.14 150);
+  --color-falling: oklch(0.58 0.17 25);
+  --color-warn: oklch(0.65 0.15 70);
+}
+
+/*
+ * Dark mode follows the system rather than a toggle: there is no setting here
+ * worth storing, and `color-scheme` on the document already tells the browser to
+ * style form controls and scrollbars to match.
+ *
+ * These are plain custom-property overrides on :root, NOT a second `@theme`
+ * block. `@theme` is a build-time directive — Tailwind reads it to generate the
+ * utility classes — so nesting one inside `@media` does not make it conditional;
+ * it just redefines the same tokens, and the dark values won every time. The
+ * first version of this file did exactly that and light mode never rendered.
+ * `@theme` has already emitted `var(--color-ink)` into the utilities, so
+ * overriding the variable here is what actually switches them.
+ */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-ink: oklch(0.94 0.01 260);
+    --color-muted: oklch(0.68 0.02 260);
+    --color-line: oklch(0.32 0.02 260);
+    --color-surface: oklch(0.18 0.015 260);
+    --color-raised: oklch(0.22 0.018 260);
+
+    --color-accent: oklch(0.72 0.14 255);
+    --color-rising: oklch(0.72 0.13 150);
+    --color-falling: oklch(0.7 0.15 25);
+    --color-warn: oklch(0.78 0.13 70);
+  }
+}
+
+body {
+  @apply bg-surface text-ink antialiased;
+}
+
+/* Visible focus everywhere, since this is a keyboard-heavy table UI. */
+:focus-visible {
+  @apply outline-accent rounded-sm outline-2 outline-offset-2;
+}
