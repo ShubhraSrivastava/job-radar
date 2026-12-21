@@ -59,7 +59,7 @@ Full design, including the DynamoDB key schema and the JSON contracts:
 | -------- | ------------------------------------------------------------------------------------------------------ |
 | Language | JavaScript (ESM), Node 22 — no TypeScript; JSDoc types + `// @ts-check`, zod at boundaries             |
 | Backend  | Lambda, EventBridge Scheduler, SQS (+DLQ), DynamoDB (on-demand, TTL), S3 (versioned), CloudFront (OAC) |
-| Frontend | React + Vite, Tailwind + shadcn/ui, visx, TanStack Query/Table                                         |
+| Frontend | React 19 + Vite 8, Tailwind 4, visx 4, TanStack Query 5 / Table 9 (no component library yet)           |
 | Infra    | AWS SAM (`infra/template.yaml`)                                                                        |
 | CI/CD    | GitHub Actions with OIDC                                                                               |
 | Tests    | Vitest, recorded fixtures, `aws-sdk-client-mock`, Playwright smoke test                                |
@@ -91,11 +91,28 @@ npm run local:ingest
 ```
 
 That wires the real worker and publisher to an in-memory table and writes
-`postings.json`, `trends.json` and `meta.json` into `packages/web/public/sample/`
-— the data the dashboard will be built against in M5. Those files are generated,
-so they are not committed. Add `--live` to fetch from the real APIs instead of
-the recorded fixtures; Adzuna is skipped unless `ADZUNA_APP_ID` and
-`ADZUNA_APP_KEY` are set, since it is the one source that needs credentials.
+`postings.json`, `trends.json` and `meta.json` into `packages/web/public/sample/`.
+Those files are generated, so they are not committed. Add `--live` to fetch from
+the real APIs instead of the recorded fixtures; Adzuna is skipped unless
+`ADZUNA_APP_ID` and `ADZUNA_APP_KEY` are set, since it is the one source that
+needs credentials.
+
+Then run the dashboard against it:
+
+```bash
+npm run dev
+```
+
+**Run `local:ingest` first.** The dashboard reads `public/sample/` in
+development, and on a fresh clone that directory does not exist yet — it will
+tell you so rather than showing an empty dashboard that looks like a quiet job
+market.
+
+Two things are expected to be missing locally. The saved / applied / ignored
+buttons are disabled, because that is the one feature backed by a Lambda and a
+DynamoDB table and there is neither here; the dashboard says so above the table.
+And the charts are sparse, because the recorded fixtures hold a handful of
+postings rather than a few thousand.
 
 Nothing here needs AWS credentials or network access: tests run against recorded
 fixtures and the dashboard runs on generated sample data until M6.
@@ -113,6 +130,9 @@ fixtures and the dashboard runs on generated sample data until M6.
 | `npm run format:check`   | Prettier check (what CI runs)                   |
 | `npm run typecheck`      | `tsc --noEmit` over the JSDoc-annotated sources |
 | `npm run local:ingest`   | Run the whole pipeline locally, no AWS account  |
+| `npm run dev`            | Vite dev server for the dashboard               |
+| `npm run build`          | Build the dashboard into `packages/web/dist`    |
+| `npm run preview`        | Serve the built dashboard locally               |
 | `npm run infra:validate` | `sam validate --lint` on the template           |
 | `npm run infra:build`    | `sam build` with the pinned esbuild on `PATH`   |
 | `npm run infra:deploy`   | `sam deploy` (M6, with an AWS account)          |
@@ -125,9 +145,9 @@ fixtures and the dashboard runs on generated sample data until M6.
 | M1  | Core: zod schemas, skills dictionary, `extractSkills` and helpers | ✅ Done |
 | M2  | Adapters: Adzuna (India), Greenhouse, Lever                       | ✅ Done |
 | M3  | Lambdas (dispatcher, worker, publisher, api) + local runner       | ✅ Done |
-| M4  | Infra: SAM template, validated but not deployed                   | ✅      |
-| M5  | Frontend on sample data                                           | ⬜ Next |
-| M6  | Deploy and connect to real data                                   | ⬜      |
+| M4  | Infra: SAM template, validated but not deployed                   | ✅ Done |
+| M5  | Frontend on sample data                                           | ✅ Done |
+| M6  | Deploy and connect to real data                                   | ⬜ Next |
 | M7  | Polish: CI, diagram, decisions, screenshots, runbook              | ⬜      |
 
 ## Cost

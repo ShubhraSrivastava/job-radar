@@ -5,7 +5,7 @@ Personal job-market radar. Daily ingest of job postings from official sources ->
 ## Stack
 - JavaScript (ES modules, "type": "module"), Node 22. No TypeScript: JSDoc types + `// @ts-check`, zod at boundaries.
 - Backend: Lambda (Node), EventBridge Scheduler, SQS (+DLQ), DynamoDB single table (on-demand, TTL), S3 (versioned), CloudFront (OAC).
-- Frontend: React + Vite, Tailwind + shadcn/ui, visx, TanStack Query/Table.
+- Frontend: React + Vite, Tailwind + shadcn/ui, visx, TanStack Query/Table. (M5: shadcn/ui not used yet — native elements + Tailwind cover what the dashboard needs; add it when a component genuinely requires it.)
 - Infra: AWS SAM (infra/template.yaml). CI: GitHub Actions + OIDC.
 - Tests: Vitest, recorded fixtures, aws-sdk-client-mock, Playwright smoke test.
 

@@ -243,9 +243,51 @@ and how an adapter change is checked against the JSON it ends up producing.
   `any` on the adapter `deps` type is why the checker never said so, and `deps` is now typed.
 
 ## Frontend
-- Loads static JSON via TanStack Query (long staleTime); filtering and sorting in the browser.
-- Filters in URL search params; profile skills in localStorage; saved state via API Lambda.
-- Charts with visx: skill trend lines, top-skills bars, sparklines, gap bars.
+- Vite + React 19, Tailwind 4, visx for charts, TanStack Table for the postings grid, TanStack
+  Query for loading. No component library: the dashboard needs selects, checkboxes, a table and
+  cards, and native elements styled with Tailwind cover all of them and are accessible by
+  default. shadcn/ui stays available if something genuinely needs it.
+- **visx 4.0.0 declares `react ^18 || ^19`**, so React 19.3.1 is supported. Checked against the
+  registry before installing, as the brief asks.
+- **TanStack Table 9.3.3**, a reworked API: features are registered explicitly, `useTable`
+  replaces `useReactTable`, and `table.FlexRender` replaces the `flexRender` helper. The package
+  ships version-matched guidance for coding agents under `skills/`, which is what this was built
+  from rather than from memory of v8. Two consequences in `PostingsTable.jsx`: `features` and
+  `columns` live at module scope, because rebuilding either invalidates the row model on every
+  render; and comparators are passed as functions rather than registered string names, because
+  the function form is type-checked where a misspelled key is not.
+- Everything is filtered in the browser. The published set is a couple of thousand rows, which
+  is nothing to filter in memory, and it is what keeps the project free of a query API. The
+  filter logic lives in `lib/filters.js` as pure functions so it is tested directly rather than
+  through the UI.
+- Skills are AND-ed; every other filter is OR-ed within its own field. Picking React and AWS
+  means "jobs wanting both", which is the question a skills radar exists to answer; picking
+  Bangalore and Pune means "either", because nobody works in two cities.
+- The trend chart plots a trailing 7-day rolling **sum**, not a daily count or an average. A
+  daily count for a market this size is mostly zeros and ones. The first six points are dropped
+  rather than drawn low, so the chart does not open with a climb that is only the window
+  filling up. Both line and bar charts are anchored at zero.
+- Your skills live in `localStorage`, as the brief specifies: one person, one browser, never read
+  by a Lambda. Writes are guarded — Safari's private mode and blocked storage both throw — and
+  the UI says when the list will not persist rather than failing.
+- Unknown skills are dropped on read. The dictionary is the vocabulary postings are matched
+  against, so a skill outside it could never match demand and would sit in the gaps panel
+  forever looking like a bug.
+- **The saved-state API is treated as optional.** It is the one writable thing here and the only
+  part that can fail on its own; `npm run dev` has no Lambda and no table at all. When it is
+  unreachable the status buttons disable themselves and say why, and the rest of the dashboard
+  is unaffected.
+- Accessibility is not an afterthought: every status is a word as well as a colour, toggles carry
+  `aria-pressed`, the sortable headers carry `aria-sort`, each status button names its posting
+  (six identical "Save" buttons tell a screen reader nothing), the filtered count is an
+  `aria-live` region, each chart carries a text `aria-label` summarising its data, and every
+  `<section>` has `aria-labelledby` — a section is a landmark only when it is named.
+- Dark mode follows the system. The theme overrides are plain `:root` custom properties inside a
+  media query, **not** a second `@theme` block: `@theme` is a build-time directive that Tailwind
+  reads to generate utilities, so nesting one inside `@media` does not make it conditional. The
+  first version did that and light mode never rendered at all.
+- The bundle is 487 kB raw, 152 kB gzipped. Mostly React, visx and TanStack. Worth splitting if
+  it grows; not worth it yet.
 
 ## Infrastructure (infra/template.yaml)
 
