@@ -30,7 +30,9 @@ export default [
   // Defaults for every file in the repo.
   {
     languageOptions: {
-      ecmaVersion: 2024,
+      // 'latest' rather than a pinned year: the core package imports
+      // skills.json with an import attribute, which is ES2025.
+      ecmaVersion: 'latest',
       sourceType: 'module',
     },
     linterOptions: {

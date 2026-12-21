@@ -9,5 +9,8 @@
   },
   "files": [
     "src"
-  ]
+  ],
+  "dependencies": {
+    "zod": "4.6.7"
+  }
 }
