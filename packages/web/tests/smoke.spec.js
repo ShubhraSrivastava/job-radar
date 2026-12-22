@@ -54,7 +54,15 @@ test.describe('the dashboard', () => {
       }
     });
     page.on('pageerror', (error) => problems.push(String(error)));
-    page.on('requestfailed', (request) => problems.push(`request failed: ${request.url()}`));
+    page.on('requestfailed', (request) => {
+      // The same allowlist as below: whether `vite preview` answers the missing
+      // API with a 404 or simply drops the connection differs between machines,
+      // and either way it is the documented behaviour, not a fault.
+      const { pathname } = new URL(request.url());
+      if (!ALLOWED_TO_FAIL.includes(pathname)) {
+        problems.push(`request failed: ${request.url()}`);
+      }
+    });
     page.on('response', (response) => {
       const { pathname } = new URL(response.url());
       if (response.status() >= 400 && !ALLOWED_TO_FAIL.includes(pathname)) {
