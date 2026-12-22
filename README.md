@@ -1,5 +1,7 @@
 # Job Radar
 
+[![CI](https://github.com/ShubhraSrivastava/job-radar/actions/workflows/ci.yml/badge.svg)](https://github.com/ShubhraSrivastava/job-radar/actions/workflows/ci.yml)
+
 A personal job-market radar. Every day it pulls job postings from official APIs and
 public feeds, extracts the skills each one asks for, and turns that into a dashboard
 showing what the market actually wants — and where my own skills fall short of it.
