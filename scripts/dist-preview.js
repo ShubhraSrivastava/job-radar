@@ -67,7 +67,8 @@ export async function startPreview() {
 
   const child = spawn(
     'npm',
-    ['run', 'preview', '--', '--port', String(PREVIEW_PORT), '--strictPort'],
+    // --host 127.0.0.1: see the note in packages/web/playwright.config.js.
+    ['run', 'preview', '--', '--host', '127.0.0.1', '--port', String(PREVIEW_PORT), '--strictPort'],
     { cwd: WEB, stdio: 'ignore' },
   );
 
