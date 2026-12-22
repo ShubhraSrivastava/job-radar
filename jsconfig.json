@@ -21,6 +21,13 @@
     },
     "types": ["node", "vite/client"]
   },
-  "include": ["packages/*/src/**/*.js", "packages/*/src/**/*.jsx", "infra/**/*.js", "*.config.js"],
+  "include": [
+    "packages/*/src/**/*.js",
+    "packages/*/src/**/*.jsx",
+    "packages/*/tests/**/*.js",
+    "packages/*/*.config.js",
+    "infra/**/*.js",
+    "*.config.js"
+  ],
   "exclude": ["node_modules", "dist", "build", "coverage", ".aws-sam"]
 }

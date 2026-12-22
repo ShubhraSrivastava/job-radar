@@ -152,3 +152,25 @@ export function samplePosting(overrides = {}) {
     id: `${source}:${externalId}`,
   };
 }
+
+/**
+ * A stand-in for the structured logger the four handlers take.
+ *
+ * It records whole events rather than their string form, so a test can assert
+ * on one field without reaching into JSON. The parameter type matches
+ * `createLogger` exactly — including the `string` arm, which exists because the
+ * adapters log plain strings through the same object. Four copies of this
+ * helper used to live in the handler tests with the `string` arm missing; none
+ * of them were type-checked, so nothing said so.
+ *
+ * @returns {{ info: (event: Record<string, unknown> | string) => void, warn: (event: Record<string, unknown> | string) => void, error: (event: Record<string, unknown> | string) => void, events: (Record<string, unknown> | string)[] }} the logger
+ */
+export function recordingHandlerLogger() {
+  /** @type {(Record<string, unknown> | string)[]} */
+  const events = [];
+  /** @param {Record<string, unknown> | string} event - the event */
+  const push = (event) => {
+    events.push(event);
+  };
+  return { events, info: push, warn: push, error: push };
+}

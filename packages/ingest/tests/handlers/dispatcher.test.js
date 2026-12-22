@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { dispatch } from '../../src/handlers/dispatcher.js';
 import { parseSourcesConfig } from '../../src/config/sources-schema.js';
-import { recordingClient } from '../helpers/fixtures.js';
+import { recordingClient, recordingHandlerLogger } from '../helpers/fixtures.js';
 
 const queueUrl = 'https://sqs.ap-south-1.amazonaws.com/1/job-radar';
 
@@ -14,20 +14,6 @@ const queueUrl = 'https://sqs.ap-south-1.amazonaws.com/1/job-radar';
  */
 function config(sources) {
   return parseSourcesConfig({ version: 1, sources });
-}
-
-/**
- * A logger that records every level, not only warnings.
- *
- * @returns {{ info: (event: Record<string, unknown>) => void, warn: (event: Record<string, unknown>) => void, error: (event: Record<string, unknown>) => void, events: Record<string, unknown>[] }} the logger
- */
-function logger() {
-  /** @type {Record<string, unknown>[]} */
-  const events = [];
-  const push = (/** @type {Record<string, unknown>} */ event) => {
-    events.push(event);
-  };
-  return { events, info: push, warn: push, error: push };
 }
 
 describe('dispatch', () => {
@@ -40,7 +26,7 @@ describe('dispatch', () => {
         { source: 'greenhouse', boards: [] },
         { source: 'lever', boards: [] },
       ]),
-      logger: logger(),
+      logger: recordingHandlerLogger(),
     });
 
     expect(result.queued).toEqual(['greenhouse', 'lever']);
@@ -58,7 +44,7 @@ describe('dispatch', () => {
       sqs,
       queueUrl,
       config: config([{ source: 'greenhouse', boards: [{ token: 'twilio', company: 'Twilio' }] }]),
-      logger: logger(),
+      logger: recordingHandlerLogger(),
     });
 
     expect(JSON.parse(sqs.inputs[0]?.Entries[0].MessageBody)).toEqual({ source: 'greenhouse' });
@@ -73,7 +59,7 @@ describe('dispatch', () => {
         { source: 'greenhouse', boards: [] },
         { source: 'lever', enabled: false, boards: [] },
       ]),
-      logger: logger(),
+      logger: recordingHandlerLogger(),
     });
 
     expect(result).toEqual({ queued: ['greenhouse'], skipped: ['lever'] });
@@ -81,7 +67,7 @@ describe('dispatch', () => {
 
   it('sends nothing, and warns, when every source is disabled', async () => {
     const sqs = recordingClient();
-    const events = logger();
+    const events = recordingHandlerLogger();
 
     const result = await dispatch({
       sqs,
@@ -102,7 +88,7 @@ describe('dispatch', () => {
     }));
     const sqs = recordingClient([{}]);
 
-    await dispatch({ sqs, queueUrl, config: config(sources), logger: logger() });
+    await dispatch({ sqs, queueUrl, config: config(sources), logger: recordingHandlerLogger() });
 
     // Three sources fit in one call; the batching only matters once there are
     // more than ten, which is why the limit is asserted rather than the count.
@@ -116,7 +102,7 @@ describe('dispatch', () => {
       sqs,
       queueUrl,
       config: config([{ source: 'greenhouse', boards: [] }]),
-      logger: logger(),
+      logger: recordingHandlerLogger(),
     });
 
     expect(sqs.inputs[0]?.Entries[0].MessageGroupId).toBe('greenhouse');
@@ -134,7 +120,7 @@ describe('dispatch', () => {
         sqs,
         queueUrl,
         config: config([{ source: 'greenhouse', boards: [] }]),
-        logger: logger(),
+        logger: recordingHandlerLogger(),
       }),
     ).rejects.toThrow(/could not queue source "greenhouse": InternalError/);
   });
@@ -145,7 +131,7 @@ describe('dispatch', () => {
       sqs,
       queueUrl,
       config: config([{ source: 'greenhouse', boards: [] }]),
-      logger: logger(),
+      logger: recordingHandlerLogger(),
     });
 
     expect(sqs.inputs[0]?.QueueUrl).toBe(queueUrl);

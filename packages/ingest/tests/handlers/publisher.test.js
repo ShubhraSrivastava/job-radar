@@ -7,22 +7,15 @@ import { publish, putDocument, readAllSkillCounts } from '../../src/handlers/pub
 import { createMemoryBucket, createMemoryTable } from '../../src/local/memory-store.js';
 import { addSkillCounts, savePostings } from '../../src/store/postings.js';
 import { recordFailure, recordSuccess } from '../../src/store/source-state.js';
-import { FIXED_NOW, recordingClient, samplePosting } from '../helpers/fixtures.js';
+import {
+  FIXED_NOW,
+  recordingClient,
+  recordingHandlerLogger,
+  samplePosting,
+} from '../helpers/fixtures.js';
 
 const tableName = 'JobRadar-test';
 const bucket = 'job-radar-site';
-
-/**
- * @returns {{ info: (e: Record<string, unknown>) => void, warn: (e: Record<string, unknown>) => void, error: (e: Record<string, unknown>) => void, events: Record<string, unknown>[] }} a recording logger
- */
-function logger() {
-  /** @type {Record<string, unknown>[]} */
-  const events = [];
-  const push = (/** @type {Record<string, unknown>} */ event) => {
-    events.push(event);
-  };
-  return { events, info: push, warn: push, error: push };
-}
 
 const config = () =>
   parseSourcesConfig({
@@ -49,7 +42,7 @@ async function run(overrides = {}) {
     windowDays: 90,
     postingLimit: 2000,
     now: FIXED_NOW,
-    logger: logger(),
+    logger: recordingHandlerLogger(),
     ...rest,
     documents,
     s3,
@@ -226,7 +219,7 @@ describe('publish', () => {
         windowDays: 90,
         postingLimit: 2000,
         now: FIXED_NOW,
-        logger: logger(),
+        logger: recordingHandlerLogger(),
       }),
     ).rejects.toThrow(/postings\.json is invalid/);
 

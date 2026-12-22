@@ -7,24 +7,15 @@ import { HttpError } from '../../src/http/errors.js';
 import { processBatch, runSource } from '../../src/handlers/worker.js';
 import { createMemoryTable } from '../../src/local/memory-store.js';
 import { readSourceState } from '../../src/store/source-state.js';
-import { FIXED_NOW, loadFixture, stubFetchJson } from '../helpers/fixtures.js';
+import {
+  FIXED_NOW,
+  loadFixture,
+  recordingHandlerLogger,
+  stubFetchJson,
+} from '../helpers/fixtures.js';
 
 const tableName = 'JobRadar-test';
 const paramPrefix = '/job-radar/adzuna';
-
-/**
- * A logger that records every line.
- *
- * @returns {{ info: (e: Record<string, unknown>) => void, warn: (e: Record<string, unknown>) => void, error: (e: Record<string, unknown>) => void, events: Record<string, unknown>[] }} the logger
- */
-function logger() {
-  /** @type {Record<string, unknown>[]} */
-  const events = [];
-  const push = (/** @type {Record<string, unknown>} */ event) => {
-    events.push(event);
-  };
-  return { events, info: push, warn: push, error: push };
-}
 
 /** An SSM stand-in that returns the Adzuna credentials. */
 function ssmWithCredentials() {
@@ -68,7 +59,7 @@ describe('runSource', () => {
       tableName,
       paramPrefix,
       now: FIXED_NOW,
-      logger: logger(),
+      logger: recordingHandlerLogger(),
       fetchJson: /** @type {any} */ (stubFetchJson([loadFixture('greenhouse-engineering.json')])),
     });
 
@@ -85,7 +76,7 @@ describe('runSource', () => {
       tableName,
       paramPrefix,
       now: FIXED_NOW,
-      logger: logger(),
+      logger: recordingHandlerLogger(),
       fetchJson: /** @type {any} */ (stubFetchJson([loadFixture('greenhouse-engineering.json')])),
     });
 
@@ -101,7 +92,7 @@ describe('runSource', () => {
       tableName,
       paramPrefix,
       now: FIXED_NOW,
-      logger: logger(),
+      logger: recordingHandlerLogger(),
       fetchJson: /** @type {any} */ (stubFetchJson([loadFixture('adzuna-empty.json')])),
     });
 
@@ -121,7 +112,7 @@ describe('runSource', () => {
       tableName,
       paramPrefix,
       now: FIXED_NOW,
-      logger: logger(),
+      logger: recordingHandlerLogger(),
       fetchJson: /** @type {any} */ (stubFetchJson([loadFixture('greenhouse-engineering.json')])),
     });
 
@@ -136,7 +127,7 @@ describe('runSource', () => {
     // The dispatcher may have queued it before the config changed, or a message
     // may have been replayed from the DLQ. Doing nothing is the right answer.
     const documents = createMemoryTable();
-    const events = logger();
+    const events = recordingHandlerLogger();
 
     const result = await runSource('greenhouse', {
       config: config([{ source: 'greenhouse', enabled: false, boards: [] }]),
@@ -162,13 +153,13 @@ describe('runSource', () => {
         tableName,
         paramPrefix,
         now: FIXED_NOW,
-        logger: logger(),
+        logger: recordingHandlerLogger(),
       }),
     ).rejects.toThrow(/source "ashby" is not in config\/sources\.json/);
   });
 
   it('caps how many skip reasons reach the log', async () => {
-    const events = logger();
+    const events = recordingHandlerLogger();
     await runSource('greenhouse', {
       config: greenhouseConfig(),
       documents: createMemoryTable(),
@@ -184,7 +175,9 @@ describe('runSource', () => {
       ),
     });
 
-    const skips = events.events.filter((event) => event.event === 'worker.item_skipped');
+    const skips = events.events.filter(
+      (event) => typeof event === 'object' && event.event === 'worker.item_skipped',
+    );
     expect(skips).toHaveLength(20);
   });
 });
@@ -206,7 +199,7 @@ describe('processBatch: idempotency', () => {
       tableName,
       paramPrefix,
       now: FIXED_NOW,
-      logger: logger(),
+      logger: recordingHandlerLogger(),
       fetchJson: stubFetchJson([loadFixture('greenhouse-engineering.json')]),
     });
 
@@ -231,7 +224,7 @@ describe('processBatch: idempotency', () => {
 describe('processBatch: partial failure', () => {
   it('reports only the failing source, leaving the healthy one alone', async () => {
     const documents = createMemoryTable();
-    const events = logger();
+    const events = recordingHandlerLogger();
 
     const result = await processBatch(
       {
@@ -274,7 +267,7 @@ describe('processBatch: partial failure', () => {
       tableName,
       paramPrefix,
       now: FIXED_NOW,
-      logger: logger(),
+      logger: recordingHandlerLogger(),
       fetchJson: stubFetchJson(responses),
     });
     const event = {
@@ -300,7 +293,7 @@ describe('processBatch: partial failure', () => {
   });
 
   it('sends an unparseable message straight to the DLQ without fetching anything', async () => {
-    const events = logger();
+    const events = recordingHandlerLogger();
     const fetchJson = stubFetchJson([]);
 
     const result = await processBatch(
@@ -323,7 +316,7 @@ describe('processBatch: partial failure', () => {
   });
 
   it('still reports the failure when the state write also fails', async () => {
-    const events = logger();
+    const events = recordingHandlerLogger();
     const broken = {
       send: async (/** @type {any} */ command) => {
         if (command.constructor.name === 'GetCommand') {
@@ -348,7 +341,11 @@ describe('processBatch: partial failure', () => {
     );
 
     expect(result.batchItemFailures).toEqual([{ itemIdentifier: 'm1' }]);
-    expect(events.events.some((event) => event.event === 'worker.state_write_failed')).toBe(true);
+    expect(
+      events.events.some(
+        (event) => typeof event === 'object' && event.event === 'worker.state_write_failed',
+      ),
+    ).toBe(true);
   });
 
   it('returns nothing to retry for an empty batch', async () => {
@@ -362,7 +359,7 @@ describe('processBatch: partial failure', () => {
           tableName,
           paramPrefix,
           now: FIXED_NOW,
-          logger: logger(),
+          logger: recordingHandlerLogger(),
         }),
       ),
     ).resolves.toEqual({ batchItemFailures: [], results: [] });
@@ -385,7 +382,7 @@ function deps({ documents, fetchJson }) {
     tableName,
     paramPrefix,
     now: FIXED_NOW,
-    logger: logger(),
+    logger: recordingHandlerLogger(),
     ...(fetchJson ? { fetchJson } : {}),
   };
 }
@@ -393,6 +390,7 @@ function deps({ documents, fetchJson }) {
 describe('processBatch: message validation', () => {
   // `{"source": null}` used to become the string "null", run the whole failure
   // path, and leave a permanent SOURCE#null row behind.
+  /** @type {[string, string][]} */
   const badBodies = [
     ['a null source', JSON.stringify({ source: null })],
     ['a numeric source', JSON.stringify({ source: 123 })],

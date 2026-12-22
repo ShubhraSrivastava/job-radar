@@ -4,21 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 import { handleRequest, postingIdFromPath, routePath } from '../../src/handlers/api.js';
 import { createMemoryTable } from '../../src/local/memory-store.js';
-import { FIXED_NOW } from '../helpers/fixtures.js';
+import { FIXED_NOW, recordingHandlerLogger } from '../helpers/fixtures.js';
 
 const tableName = 'JobRadar-test';
-
-/**
- * @returns {{ info: (e: Record<string, unknown>) => void, warn: (e: Record<string, unknown>) => void, error: (e: Record<string, unknown>) => void, events: Record<string, unknown>[] }} a recording logger
- */
-function logger() {
-  /** @type {Record<string, unknown>[]} */
-  const events = [];
-  const push = (/** @type {Record<string, unknown>} */ event) => {
-    events.push(event);
-  };
-  return { events, info: push, warn: push, error: push };
-}
 
 /**
  * Send a request to the handler.
@@ -41,7 +29,7 @@ async function call({ method, path, body, documents = createMemoryTable() }) {
       documents,
       tableName,
       now: FIXED_NOW,
-      logger: logger(),
+      logger: recordingHandlerLogger(),
     },
   );
 
@@ -142,7 +130,7 @@ describe('PUT /saved/{id}', () => {
         documents: createMemoryTable(),
         tableName,
         now: FIXED_NOW,
-        logger: logger(),
+        logger: recordingHandlerLogger(),
       },
     );
 
@@ -162,7 +150,7 @@ describe('PUT /saved/{id}', () => {
         documents: createMemoryTable(),
         tableName,
         now: FIXED_NOW,
-        logger: logger(),
+        logger: recordingHandlerLogger(),
       },
     );
 
@@ -216,6 +204,7 @@ describe('routing', () => {
 describe('posting id validation', () => {
   // Every case here was accepted with HTTP 200 before the id was validated, and
   // each one was written straight into the user's partition as a sort key.
+  /** @type {[string, string][]} */
   const rejected = [
     ['a path-shaped id', '../../etc/passwd'],
     ['five thousand characters', 'A'.repeat(5000)],
@@ -246,6 +235,7 @@ describe('posting id validation', () => {
     });
   }
 
+  /** @type {[string, string][]} */
   const accepted = [
     ['an Adzuna numeric id', 'adzuna:4812993110'],
     ['a Greenhouse numeric id', 'greenhouse:8258587'],
@@ -286,7 +276,7 @@ describe('responses', () => {
         documents: createMemoryTable(),
         tableName,
         now: FIXED_NOW,
-        logger: logger(),
+        logger: recordingHandlerLogger(),
       },
     );
 
@@ -305,6 +295,7 @@ describe('routePath', () => {
   // CloudFront forwards the path it matched, so the /api/* behaviour delivers
   // /api/saved rather than /saved. Getting this wrong means every request 404s
   // once deployed while every test still passes.
+  /** @type {[string, string][]} */
   const cases = [
     ['/api/saved', '/saved'],
     ['/api/saved/greenhouse:8258587', '/saved/greenhouse:8258587'],
