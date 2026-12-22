@@ -65,8 +65,14 @@ export async function startPreview() {
     return () => {};
   }
 
+  // npm.cmd on Windows: `spawn` without a shell looks for a file called
+  // exactly "npm", which does not exist there, and fails with ENOENT. Naming
+  // the real file is safer than passing shell: true, which would bring shell
+  // quoting rules along with it.
+  const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+
   const child = spawn(
-    'npm',
+    npm,
     // --host 127.0.0.1: see the note in packages/web/playwright.config.js.
     ['run', 'preview', '--', '--host', '127.0.0.1', '--port', String(PREVIEW_PORT), '--strictPort'],
     { cwd: WEB, stdio: 'ignore' },
