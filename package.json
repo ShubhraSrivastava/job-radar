@@ -24,12 +24,15 @@
     "dev": "npm run dev --workspace @job-radar/web",
     "build": "npm run build --workspace @job-radar/web",
     "preview": "npm run preview --workspace @job-radar/web",
+    "smoke": "npm run build && npm run smoke:run --workspace @job-radar/web",
+    "screenshots": "npm run build && node scripts/screenshots.js",
     "infra:validate": "cd infra && sam validate --lint",
     "infra:build": "cd infra && sam build",
     "infra:deploy": "cd infra && sam deploy"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.63.0",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.15",

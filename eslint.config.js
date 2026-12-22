@@ -76,6 +76,10 @@ export default [
       'packages/ingest/**/*.js',
       'infra/**/*.js',
       '*.config.js',
+      // Each workspace's own tooling config — vite.config.js,
+      // playwright.config.js — runs in Node, not in the browser, even though it
+      // sits inside packages/web.
+      'packages/*/*.config.js',
       'scripts/**/*.js',
     ],
     languageOptions: {
