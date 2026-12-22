@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Job Radar">
+  <title>Job Radar</title>
+  <rect width="32" height="32" rx="7" fill="#0f172a" />
+  <g fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round">
+    <path d="M6 23V17" />
+    <path d="M12 23V12" />
+    <path d="M18 23V15" />
+    <path d="M24 23V8" />
+  </g>
+  <circle cx="24" cy="8" r="3" fill="#38bdf8" />
+</svg>
