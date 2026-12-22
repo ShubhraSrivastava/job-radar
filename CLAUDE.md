@@ -6,7 +6,9 @@ Personal job-market radar. Daily ingest of job postings from official sources ->
 - JavaScript (ES modules, "type": "module"), Node 22. No TypeScript: JSDoc types + `// @ts-check`, zod at boundaries.
 - Backend: Lambda (Node), EventBridge Scheduler, SQS (+DLQ), DynamoDB single table (on-demand, TTL), S3 (versioned), CloudFront (OAC).
 - Frontend: React + Vite, Tailwind + shadcn/ui, visx, TanStack Query/Table. (M5: shadcn/ui not used yet — native elements + Tailwind cover what the dashboard needs; add it when a component genuinely requires it.)
-- Infra: AWS SAM (infra/template.yaml). CI: GitHub Actions + OIDC.
+- Infra: AWS SAM (infra/template.yaml). CI: GitHub Actions. (M7: CI checks only — tests, lint,
+  types, format, build, smoke, template. Deploying stays manual; OIDC would mean a standing
+  deploy role for a one-person project. Add it if there is ever a second contributor.)
 - Tests: Vitest, recorded fixtures, aws-sdk-client-mock, Playwright smoke test.
 
 ## Layout (npm workspaces)

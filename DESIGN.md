@@ -4,7 +4,10 @@
 1. Ingestion: EventBridge Scheduler (daily) -> Dispatcher Lambda -> SQS (one message per source/query, DLQ after 3 tries) -> Worker Lambdas (adapter, normalize, dedupe, extract skills) -> DynamoDB.
 2. Data: DynamoDB single table; Publisher Lambda (scheduled ~30 min after dispatch) builds static JSON into a versioned S3 bucket.
 3. Serving: CloudFront (OAC) serves the React app and the JSON. API Lambda (Function URL) handles saved state only.
-4. Platform: CloudWatch logs (7 days) and alarms, AWS Budgets ($1/$5), SSM Parameter Store, GitHub Actions CI/CD with OIDC.
+4. Platform: CloudWatch logs (7 days) and alarms, AWS Budgets ($1/$5), SSM Parameter Store, GitHub Actions CI.
+
+A picture of all four, with the two paths through them, is in the README's Architecture
+section.
 
 ## Normalized posting
 { id: "adzuna:12345", source, externalId, title, company, location, city, remote: true|false|null,
@@ -140,9 +143,38 @@ them, so adding a field stays backwards compatible and only a meaning change bum
   re-running it is always safe and is the first thing to try when the dashboard looks wrong.
   All three documents are built and validated before any is written: a half-published set —
   new postings beside yesterday's trends — renders without complaint and is worse than none.
-- **API** (Function URL): saved state only. The shared secret is read from SSM at cold start
-  rather than from an environment variable, which anyone who can read the function's
-  configuration can see. Comparison is timing-safe.
+- **API** (Function URL): saved state only, and nothing else. It is the one piece of compute
+  on the read path, which is why it is four routes and 250 lines. Authentication is the
+  Function URL's own `AWS_IAM` type rather than a shared secret in the bundle; see Security.
+
+### API routes
+
+The dashboard reads everything else as static JSON, so this is the entire API surface.
+
+| Method | Path | Body | Success | Failure |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/saved` | — | `200 {saved: SavedState[]}` | — |
+| `PUT` | `/api/saved/{postingId}` | `{status, note?}` | `200 SavedState` | `400` if the body or the id is unusable |
+| `DELETE` | `/api/saved/{postingId}` | — | `204` | `400` if the id is unusable |
+| any | any other path | — | — | `404` |
+| other | `/api/saved/...` | — | — | `405` |
+
+`status` is one of `saved`, `applied`, `ignored`. `postingId` is `<source>:<externalId>`,
+percent-encoded by the browser because it contains a colon, and validated with
+`postingIdSchema` after decoding — it becomes a DynamoDB sort key, so the path is as much an
+external boundary as the body.
+
+CloudFront forwards the path it matched, so the handler receives `/api/saved` and strips the
+prefix itself. Doing it here rather than in a CloudFront Function keeps the routing in one
+place, costs nothing, and leaves the handler callable as `/saved` from a test.
+
+Every response carries `cache-control: no-store`, and the `/api/*` behaviour uses CloudFront's
+CachingDisabled policy: saved state is per-person and changes on click.
+
+There are no CORS headers, deliberately. Same-origin requests need none, and their absence is
+what stops another site writing here — a cross-origin `PUT` carrying JSON always triggers a
+preflight, and a preflight with no `access-control-allow-origin` in the reply fails, so the
+browser never sends the request.
 
 ### Idempotency, concretely
 
@@ -167,6 +199,21 @@ posting as counted and re-reading the ones that are not, which changes the `fetc
 `expiresAt` semantics above — worth doing deliberately rather than in passing.
 
 ### Reads, and why there is no GSI
+
+Every access pattern the application has is a partition read or a point write:
+
+| What needs doing | How | Index needed |
+| --- | --- | --- |
+| Publish the last 90 days of postings | one Query per `POSTING#<date>` partition | no |
+| Draw one skill's trend | Query `SKILLCOUNT#<skill>`, bounded by the window | no |
+| List saved state | Query `USER#me`, `begins_with(SK, 'SAVED#')` | no |
+| Insert a posting exactly once | PutItem with `attribute_not_exists(PK)` | no |
+| Count a skill for a day | UpdateItem `ADD count 1` | no |
+
+That table is the justification for having no GSI, which the project's rules require before
+adding one. A GSI would double the write cost of every posting forever and answer nothing the
+key schema does not already answer.
+
 
 - Postings: one Query per day over `POSTING#<date>`, newest day first, stopping once the limit
   is reached. Up to 90 small Queries once a day, against a GSI on `postedAt` that would double
@@ -243,6 +290,29 @@ and how an adapter change is checked against the JSON it ends up producing.
   `any` on the adapter `deps` type is why the checker never said so, and `deps` is now typed.
 
 ## Frontend
+
+```
+main.jsx            QueryClient, StrictMode
+ └─ App.jsx         four queries · owns the filter state · lays the page out
+     ├─ lib/        pure functions, no React: filtering, ranking, gaps, rolling sums, formatting
+     ├─ api/        saved.js — the only code here that writes anything
+     └─ components/ presentational: props in, callbacks out
+```
+
+Where each piece of state lives, and why there:
+
+| State | Lives in | Why |
+| --- | --- | --- |
+| Filters | `useState` in `App` | the table and both charts read it |
+| Your skills | `localStorage` | survives a reload, needs no backend |
+| The three documents | TanStack Query cache | caching, retries and loading states for free |
+| Saved / applied / ignored | TanStack Query cache | server state; invalidated after every write |
+| Table sort | TanStack Table | nothing outside the table cares |
+
+The bulk of the logic is in `lib/`, which imports no React at all. That is what makes it
+testable as plain functions rather than through rendered output, and it is most of why the
+component tests are short.
+
 - Vite + React 19, Tailwind 4, visx for charts, TanStack Table for the postings grid, TanStack
   Query for loading. No component library: the dashboard needs selects, checkboxes, a table and
   cards, and native elements styled with Tailwind cover all of them and are accessible by
@@ -356,6 +426,29 @@ and how an adapter change is checked against the JSON it ends up producing.
 - `config/sources.json` is a static import rather than a file read for the same reason: a path
   relative to `import.meta.url` points outside the deployment package once the handler is
   bundled.
+
+## CI
+
+Three jobs on every push and pull request, all read-only:
+
+| Job | What it runs | Why it is its own job |
+| --- | --- | --- |
+| Checks | `npm test`, lint, typecheck, `format:check`, build | The four gates `CLAUDE.md` requires, plus the bundle. Finishes in about a minute. |
+| Smoke | `local:ingest`, then Playwright against the built bundle | Needs a Chromium download, so keeping it separate means a broken unit test still reports fast. |
+| Template | `cfn-lint` on `infra/template.yaml` | cfn-lint understands the SAM transform by itself, so this needs neither the SAM CLI nor AWS credentials. |
+
+Actions are pinned to commit SHAs rather than tags, because a tag can be moved to point at
+different code and that is the whole of the supply-chain risk. `permissions: contents: read`,
+and `concurrency` cancels a run whose commit has already been superseded.
+
+**Deploying is deliberately not in CI.** The brief's stack line says GitHub Actions with OIDC,
+and OIDC is the right answer for a team — but it means creating an IAM role that can deploy
+the whole stack, which is a standing credential for a project that deploys perhaps once a
+month, from one laptop, by one person. `npm run infra:deploy` is the smaller attack surface.
+If this ever gets a second contributor, the role is the first thing to add.
+
+The smoke test ingests from the recorded fixtures, never `--live`: CI must not depend on
+Greenhouse being up, and it holds no Adzuna credentials.
 
 ## Evolution
 - >~20k postings: move filtering to the API or add Athena over Parquet snapshots in S3.

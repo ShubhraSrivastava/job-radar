@@ -6,15 +6,15 @@ showing what the market actually wants — and where my own skills fall short of
 
 Built to run for about **$0/month** on AWS.
 
-> **Status: M3 complete.** The whole ingest pipeline runs end to end — adapters, DynamoDB
-> writes, and the three published JSON documents — and `npm run local:ingest` will run it on
-> your machine with no AWS account and leave the output in
-> `packages/web/public/sample/`. There is still no infrastructure and no dashboard. See
-> [Milestones](#milestones) for exactly what works today.
+> **Status: M7 complete — everything except the deploy.** The ingest pipeline, the
+> dashboard, the SAM template and CI all work; `npm run local:ingest && npm run dev`
+> runs the whole thing on your machine with no AWS account. Nothing is deployed yet.
+> See [Milestones](#milestones) for exactly what works today.
 
 ## Contents
 
 - [What it does](#what-it-does)
+- [Screenshots](#screenshots)
 - [Architecture](#architecture)
 - [Stack](#stack)
 - [Repo layout](#repo-layout)
@@ -40,18 +40,75 @@ JSON to S3, and a React dashboard reads it:
 Out of scope for now, but designed for: an LLM resume-to-JD matcher, Athena/Parquet
 history, notifications.
 
+## Screenshots
+
+Running on the local sample data — six postings from the recorded fixtures, which is
+why the charts are sparse. Regenerate with `npm run local:ingest && npm run screenshots`.
+
+| Light                                                                                                            | Dark                                                                                                          |
+| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| [![The dashboard in light mode](./docs/screenshots/dashboard-light.png)](./docs/screenshots/dashboard-light.png) | [![The dashboard in dark mode](./docs/screenshots/dashboard-dark.png)](./docs/screenshots/dashboard-dark.png) |
+
+<p align="center">
+  <img src="./docs/screenshots/gaps.png" alt="The gaps panel, comparing your skills against market demand" width="420" />
+</p>
+
 ## Architecture
 
-<!-- M7: architecture diagram goes here -->
+Two paths that never meet. **Writing** is a daily pipeline that ends in three JSON
+files. **Reading** is a browser fetching those files from a CDN. Only one feature —
+marking a posting saved, applied or ignored — needs a server at request time, and it
+gets exactly one small Lambda.
 
-_Diagram pending (M7)._ In short: EventBridge Scheduler → Dispatcher Lambda → SQS
-(one message per source, DLQ after 3 tries) → Worker Lambdas (fetch, normalize, dedupe,
-extract skills) → DynamoDB → Publisher Lambda → static JSON in a versioned S3 bucket →
-CloudFront (OAC) → React app. A single API Lambda behind a Function URL handles saved
-state.
+```mermaid
+flowchart TB
+  subgraph ingest["Daily ingest — 02:40 UTC"]
+    sched["EventBridge Scheduler"] --> disp["Dispatcher Lambda<br/>concurrency 1"]
+    disp -->|one message per source| queue["SQS<br/>batch 1, 3 attempts"]
+    queue --> worker["Worker Lambda<br/>concurrency 2<br/>fetch · normalize · dedupe · extract skills"]
+    queue -.->|all retries failed| dlq["Dead-letter queue"]
+    dlq -.-> alarm["CloudWatch alarm"]
+  end
 
-Full design, including the DynamoDB key schema and the JSON contracts:
-**[DESIGN.md](./DESIGN.md)**. Working rules and conventions: **[CLAUDE.md](./CLAUDE.md)**.
+  subgraph sources["Official sources only"]
+    adzuna["Adzuna India API"]
+    gh["Greenhouse job boards"]
+    lever["Lever postings API"]
+  end
+
+  worker --> ddb[("DynamoDB<br/>single table, on-demand, TTL")]
+  sources --> worker
+
+  subgraph publish["Publish — 03:10 UTC"]
+    pub["Publisher Lambda<br/>concurrency 1"]
+  end
+
+  ddb --> pub
+  pub -->|postings · trends · meta| s3[("S3<br/>private, versioned")]
+
+  subgraph read["Every page load"]
+    browser["React dashboard"]
+  end
+
+  browser <-->|"/*  ·  OAC"| cf{{"CloudFront<br/>+ SPA router function"}}
+  cf --> s3
+  cf -->|"/api/*  ·  AWS_IAM"| api["API Lambda<br/>saved · applied · ignored"]
+  api --> ddb
+```
+
+Three things in that picture are the whole design:
+
+1. **The read path has no compute.** Reading the dashboard is a CDN serving three
+   static files. That is what makes it cost nothing and never fall over.
+2. **The queue is the retry.** The dispatcher does not call the sources; it posts one
+   message per source and stops. A source that is down fails its own message three
+   times and lands in the DLQ without touching the others.
+3. **Each box has its own IAM role**, scoped to the keys and prefixes it actually
+   touches. The publisher can write `data/` in one bucket and nothing else.
+
+Full design, including the DynamoDB key schema, the API routes, the frontend layers and
+the JSON contracts: **[DESIGN.md](./DESIGN.md)**. Working rules and conventions:
+**[CLAUDE.md](./CLAUDE.md)**.
 
 ## Stack
 
@@ -61,7 +118,7 @@ Full design, including the DynamoDB key schema and the JSON contracts:
 | Backend  | Lambda, EventBridge Scheduler, SQS (+DLQ), DynamoDB (on-demand, TTL), S3 (versioned), CloudFront (OAC) |
 | Frontend | React 19 + Vite 8, Tailwind 4, visx 4, TanStack Query 5 / Table 9 (no component library yet)           |
 | Infra    | AWS SAM (`infra/template.yaml`)                                                                        |
-| CI/CD    | GitHub Actions with OIDC                                                                               |
+| CI/CD    | GitHub Actions (tests, lint, types, format, build, smoke, template); deploy stays manual               |
 | Tests    | Vitest, recorded fixtures, `aws-sdk-client-mock`, Playwright smoke test                                |
 
 ## Repo layout
@@ -133,6 +190,8 @@ fixtures and the dashboard runs on generated sample data until M6.
 | `npm run dev`            | Vite dev server for the dashboard               |
 | `npm run build`          | Build the dashboard into `packages/web/dist`    |
 | `npm run preview`        | Serve the built dashboard locally               |
+| `npm run smoke`          | Build, then run the Playwright smoke test       |
+| `npm run screenshots`    | Build, then regenerate the README screenshots   |
 | `npm run infra:validate` | `sam validate --lint` on the template           |
 | `npm run infra:build`    | `sam build` with the pinned esbuild on `PATH`   |
 | `npm run infra:deploy`   | `sam deploy` (M6, with an AWS account)          |
@@ -147,8 +206,8 @@ fixtures and the dashboard runs on generated sample data until M6.
 | M3  | Lambdas (dispatcher, worker, publisher, api) + local runner       | ✅ Done |
 | M4  | Infra: SAM template, validated but not deployed                   | ✅ Done |
 | M5  | Frontend on sample data                                           | ✅ Done |
+| M7  | Polish: CI, diagram, designs, fixture provenance, screenshots     | ✅ Done |
 | M6  | Deploy and connect to real data                                   | ⬜ Next |
-| M7  | Polish: CI, diagram, decisions, screenshots, runbook              | ⬜      |
 
 ## Cost
 
@@ -181,9 +240,9 @@ custom domain, or a KMS customer-managed key.
 
 ## Decisions and trade-offs
 
-<!-- M7: the full write-up -->
-
-_Full write-up pending (M7)._ The decisions worth recording so far:
+The short version: almost every choice here was made to keep the read path free of
+compute and the monthly bill at zero, and the places where that costs something are
+written down rather than hidden.
 
 - **Static JSON instead of an API for reads.** The dashboard reads three files from
   CloudFront rather than querying a backend. Filtering happens in the browser. This
@@ -240,6 +299,29 @@ _Full write-up pending (M7)._ The decisions worth recording so far:
   roughly 18x the bytes, but the alternative is one request per job — 744 of them for
   Databricks — and without it there is no description to read skills from. Greenhouse does
   not paginate at all, which was verified rather than assumed.
+- **Fixtures are real recordings where they can be.** The Greenhouse and Lever fixtures
+  are actual responses from public boards; the tests replay them from disk and never call a
+  live API. That is how the `GitHub Copilot` → `Git` false positive was found — a fixture
+  invented from the docs would have tested the extractor against my own assumptions.
+  Provenance for every file is in
+  [`packages/ingest/tests/fixtures/README.md`](./packages/ingest/tests/fixtures/README.md).
+  The Adzuna fixtures are the exception: they are derived from Adzuna's published OpenAPI
+  schema, because the project holds no credentials yet, and that is the weakest spot in the
+  ingest tests.
+- **One browser test, and only for what jsdom cannot see.** The smoke test checks that the
+  production bundle mounts, that Tailwind emitted real CSS, that visx laid the charts out
+  with a non-zero size, and that the app reads `/data/` rather than the dev-only `/sample/`.
+  Everything else is covered faster in Vitest. It is not part of `npm test`, because needing
+  a browser and a build would slow the loop everyone actually uses.
+- **CI checks; it does not deploy.** Deploying from GitHub Actions means an IAM role that can
+  create the whole stack, standing permanently, for a project that deploys occasionally from
+  one laptop. `npm run infra:deploy` is the smaller attack surface. OIDC is the first thing
+  to add if this ever gets a second contributor.
+- **GitHub Actions are pinned to commit SHAs, not tags.** A tag can be moved to point at
+  different code; a SHA cannot.
+- **Test files are type-checked too.** They were outside `jsconfig.json`'s `include` until
+  M7, which hid 31 real type errors — including four copies of a logger stub whose signature
+  did not match the logger it stood in for. They are now one shared helper, and checked.
 - **`maxNodeModuleJsDepth: 0` in `jsconfig.json`.** With `checkJs` on, TypeScript
   type-checks untyped JavaScript it resolves out of `node_modules` as well as ours —
   `@types/node` imports `punycode`, which produced 20+ errors from a dependency we do
@@ -249,8 +331,6 @@ _Full write-up pending (M7)._ The decisions worth recording so far:
   it fail).
 
 ## Runbook
-
-Fuller version at M7. What exists now, because the stack needs it:
 
 ### Before the first deploy
 
@@ -295,7 +375,30 @@ installed globally.
 Every parameter has a usable default, and one deploy is enough — the dashboard and the API
 share an origin, so nothing needs to be told the distribution's domain after the fact.
 
+### Everyday commands
+
+| I want to...                                   | Run                                                  |
+| ---------------------------------------------- | ---------------------------------------------------- |
+| See the dashboard with sample data             | `npm run local:ingest && npm run dev`                |
+| Check a change to an adapter against real JSON | `npm run local:ingest -- --live --source=greenhouse` |
+| Check the whole thing still renders            | `npm run local:ingest && npm run smoke`              |
+| Refresh the README pictures                    | `npm run local:ingest && npm run screenshots`        |
+| Check the template without an AWS account      | `npm run infra:validate`                             |
+
 ### When something breaks
+
+**Locally**
+
+- **The dashboard says "No data published yet".** `public/sample/` is empty. Run
+  `npm run local:ingest`. It is a generated directory and is not committed.
+- **The save / apply / ignore buttons are disabled.** Expected. That feature is a Lambda and
+  a DynamoDB table, and `npm run dev` has neither.
+- **`npm run smoke` says "Missing .../dist".** Run `npm run build` first, or just
+  `npm run smoke`, which builds for you.
+- **Playwright cannot find a browser.** `npx playwright install chromium`. The repo pins the
+  runner, not the browser binary.
+
+**Deployed**
 
 - **The dashboard looks wrong.** Re-run the publisher. It only reads the table and writes
   three files, so running it again is always safe and is the first thing to try.
